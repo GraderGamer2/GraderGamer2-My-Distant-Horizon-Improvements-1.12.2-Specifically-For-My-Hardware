@@ -19,3 +19,7 @@ See [candidate changes](docs/CANDIDATE-A1.md). The original source remains immut
 ## Candidate A2
 
 A1 compiled successfully and the clean control matches all 1,007 DH-owned classes and all three recorded Linux native hashes. [A2 changes and aggressive compiler profile](docs/CANDIDATE-A2.md). Candidate A2 is unvalidated in game.
+
+## Candidate A3
+
+A2 passed compile, targeted regressions and fingerprints. A3 batches downsampling, pooled Zstd encoding/decoding, varints and render hot paths. [A3 notes](docs/CANDIDATE-A3.md). A separate native experiment builds an unrelocated Zen 3 Zstd JNI library; the Minecraft JAR still uses official native binaries.

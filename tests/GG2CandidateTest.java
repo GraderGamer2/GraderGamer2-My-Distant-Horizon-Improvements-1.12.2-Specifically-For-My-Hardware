@@ -42,4 +42,42 @@ public class GG2CandidateTest {
      }
    }
  }
+
+ @Test public void sortedTransitionBoundaries() throws Exception {
+   Class<?> c = com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.class;
+   java.lang.reflect.Method method=c.getDeclaredMethod("collectYTransitions",it.unimi.dsi.fastutil.longs.LongArrayList[].class);
+   method.setAccessible(true);
+   Random rng=new Random(349);
+   for(int trial=0;trial<64;trial++){
+     it.unimi.dsi.fastutil.longs.LongArrayList[] columns=new it.unimi.dsi.fastutil.longs.LongArrayList[4];
+     java.util.TreeSet<Integer> expected=new java.util.TreeSet<>();
+     for(int i=0;i<4;i++){
+       columns[i]=new it.unimi.dsi.fastutil.longs.LongArrayList();
+       for(int j=0;j<trial;j++){
+         int bottom=rng.nextInt(200),height=1+rng.nextInt(32);
+         columns[i].add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1,height,bottom,(byte)0,(byte)0));
+         expected.add(bottom);expected.add(bottom+height);
+       }
+     }
+     it.unimi.dsi.fastutil.ints.IntArrayList result=(it.unimi.dsi.fastutil.ints.IntArrayList)method.invoke(null,(Object)columns);
+     Assert.assertEquals(new java.util.ArrayList<Integer>(expected),result);
+   }
+ }
+ @Test public void pooledDecodeAndVarints() throws Exception {
+   int[] numbers={0,1,127,128,255,16383,16384,2097151,2097152,Integer.MAX_VALUE};
+   for(int trial=0;trial<10;trial++){
+     ByteArrayList dst=new ByteArrayList();
+     try(DhDataOutputStream stream=DhDataOutputStream.create(EDhApiDataCompressionMode.Z_STD_BLOCK,dst)){
+       for(int n:numbers)com.seibel.distanthorizons.core.sql.dto.util.VarintUtil.writeVarint(stream,n);
+     }
+     dst.ensureCapacity(dst.size()+512);
+     try(com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout checkout =
+         com.seibel.distanthorizons.core.sql.dto.FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
+         com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream stream =
+         com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream.create(dst,EDhApiDataCompressionMode.Z_STD_BLOCK,checkout)){
+       for(int n:numbers)Assert.assertEquals(n,com.seibel.distanthorizons.core.sql.dto.util.VarintUtil.readVarint(stream));
+       Assert.assertEquals(-1,stream.read());
+     }
+   }
+ }
 }

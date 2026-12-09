@@ -20,6 +20,8 @@
 package com.seibel.distanthorizons.core.util.objects.dataStreams;
 
 import com.github.luben.zstd.Zstd;
+import com.github.luben.zstd.ZstdCompressCtx;
+import java.util.concurrent.ArrayBlockingQueue;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDataCompressionMode;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
@@ -38,6 +40,7 @@ import java.io.*;
  */
 public class DhDataOutputStream extends DataOutputStream
 {
+	private static final ArrayBlockingQueue<ZstdCompressCtx> COMPRESS_CONTEXTS = new ArrayBlockingQueue<>(16);
 	private static final class ExposedByteStream extends ByteArrayOutputStream {
 		byte[] buffer() { return this.buf; }
 	}
@@ -137,13 +140,18 @@ public class DhDataOutputStream extends DataOutputStream
 			// The source buffer is passed directly; no full-size input clone.
 			// Keep the destination pool sized to actual compressed data.
 			byte[] dst = new byte[(int) bound];
-			long written = Zstd.compressByteArray(dst, 0, (int) bound,
-					this.wrappedByteStream.buffer(), 0, sourceSize, 3);
-			if (Zstd.isError(written)) {
-				this.outputByteArray.clear();
-				throw new IOException("Zstd compression failed: " + Zstd.getErrorName(written));
+			ZstdCompressCtx ctx = COMPRESS_CONTEXTS.poll();
+			if (ctx == null) ctx = new ZstdCompressCtx();
+			boolean success = false;
+			try {
+				ctx.setLevel(3);
+				int written = ctx.compressByteArray(dst, 0, (int) bound,
+						this.wrappedByteStream.buffer(), 0, sourceSize);
+				this.outputByteArray.addElements(0, dst, 0, written);
+				success = true;
+			} finally {
+				if (!success || !COMPRESS_CONTEXTS.offer(ctx)) ctx.close();
 			}
-			this.outputByteArray.addElements(0, dst, 0, (int) written);
 		}
 		else
 		{

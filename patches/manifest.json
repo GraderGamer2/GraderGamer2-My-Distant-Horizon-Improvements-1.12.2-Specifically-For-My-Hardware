@@ -9,5 +9,11 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java": "fd04f635c4070cd4037158d2309b15c5327e51c6",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/RenderThreadTaskHandler.java": "7dd445713ba843cc01341868f3a72ae9482f6aea",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java": "d741610226e6dd204c5d9cbcbae7fce7fe7b3e06",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java": "c0a198e09ea24ce35062e58e3b0809a2f892e030"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java": "c0a198e09ea24ce35062e58e3b0809a2f892e030",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java": "b39c3d774a3cf4616a216a1e696ce4b67c568cd1",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/PooledZstdDecompressor.java": "2d00929f3dad9486a9769a545872bb6de5af4ee7",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java": "3cfe29912c004ce915c19a8a277901b65c86adeb",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java": "ccad5cc1710450b68df0d966d12977a82b7d8df3",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java": "dae70d1d1ae1345a49245c29e3d3890ca01013f2",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java": "9c68bbc686950bc841fd0885331f686008e62b1c"
 }

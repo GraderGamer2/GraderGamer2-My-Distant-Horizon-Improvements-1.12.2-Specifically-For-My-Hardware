@@ -103,14 +103,14 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/dh-build"
           bash gradlew --no-daemon clean build :core:test -PmcVer=1.12.2 -PinfoGitCommit=b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d -PinfoGitBranch=main -PinfoBuildSource=User -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_25_X64
-      - name: Verify targeted A2 regression test results
+      - name: Verify targeted A3 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A2 regression tests not executed"
+          assert len(reports)==1, "A3 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=3 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=5 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -127,4 +127,33 @@ jobs:
         with:
           name: aggressive-candidate-3.4.1
           path: candidate/
+          if-no-files-found: error
+
+  native-experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Compile exact Zstd JNI source for Zen 3
+        run: bash scripts/build-native-experiment.sh native-dist
+      - name: Smoke test unrelocated JNI library on compatible runner
+        run: |
+          set -euo pipefail
+          if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo || ! grep -qw fma /proc/cpuinfo; then
+            echo "Runner lacks required Zen3 instruction subsets; execution skipped" | tee native-dist/smoke-status.txt
+            exit 0
+          fi
+          curl --fail --location --retry 4 -o "$RUNNER_TEMP/zstd-jni.jar" https://repo.maven.apache.org/maven2/com/github/luben/zstd-jni/1.6.0-1/zstd-jni-1.6.0-1.jar
+          javac -cp "$RUNNER_TEMP/zstd-jni.jar" -d "$RUNNER_TEMP" tests/NativeSmoke.java
+          java -Xcheck:jni -DZstdNativePath="$GITHUB_WORKSPACE/native-dist/libzstd-jni-1.6.0-1.so" -cp "$RUNNER_TEMP:$RUNNER_TEMP/zstd-jni.jar" NativeSmoke | tee native-dist/smoke-status.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-unrelocated-zstd-zen3-NOT-FOR-MINECRAFT
+          path: native-dist/
           if-no-files-found: error
