@@ -211,7 +211,10 @@ jobs:
       - name: Test shaded JNI and SQLite interop
         run: |
           set -euo pipefail
-          curl -fL --retry 4 -o "$RUNNER_TEMP/slf4j-api.jar" https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
+          # Reuse the dependency already fetched by the SQLite build; no Maven request here.
+          (cd sqlite && sha256sum --check SLF4J-SHA256SUMS)
+          test -s sqlite/slf4j-api.jar
+          cp sqlite/slf4j-api.jar "$RUNNER_TEMP/slf4j-api.jar"
           javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
           mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"
           for mode in baseline native verify; do

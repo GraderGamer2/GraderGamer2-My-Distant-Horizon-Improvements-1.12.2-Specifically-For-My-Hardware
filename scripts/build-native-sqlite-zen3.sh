@@ -42,6 +42,9 @@ SH
 chmod +x "$src/gcc-zen3"
 make -j2 native OS_NAME=Linux OS_ARCH=x86_64 CC="$src/gcc-zen3"
 cp src/main/resources/org/sqlite/native/Linux/x86_64/libsqlitejdbc.so "$dest/"
+# Forward the same build dependency to the integration job, not the public mod.
+cp target/classpath/slf4j-api.jar "$dest/slf4j-api.jar"
+(cd "$dest" && sha256sum slf4j-api.jar > SLF4J-SHA256SUMS)
 nm -D --defined-only "$dest/libsqlitejdbc.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dh_1sqlite_core_NativeDB_' "$dest/exported-symbols.txt"
 { git rev-parse HEAD; "$cc" --version; cat VERSION; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"
