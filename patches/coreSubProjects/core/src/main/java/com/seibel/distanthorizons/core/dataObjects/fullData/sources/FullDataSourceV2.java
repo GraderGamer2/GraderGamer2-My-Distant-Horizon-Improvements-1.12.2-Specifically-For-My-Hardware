@@ -689,6 +689,18 @@ public class FullDataSourceV2
 		final int[] indices = new int[4], ids = new int[4], blockLights = new int[4], skyLights = new int[4];
 		final BitSet boundaries = new BitSet();
 		final IntArrayList transitions = new IntArrayList();
+		// Scoped to one parent update, whose input mapping remains unchanged.
+		final int[] airKeys = new int[64];
+		final byte[] airValues = new byte[64];
+		boolean isAir(FullDataPointIdMap mapping, int id) {
+			int slot = id & 63;
+			byte classification = airValues[slot];
+			if (classification != 0 && airKeys[slot] == id) return classification == 1;
+			boolean air = mapping.getBlockStateWrapper(id).isAir();
+			airKeys[slot] = id;
+			airValues[slot] = (byte) (air ? 1 : 2);
+			return air;
+		}
 	}
 	private static IntArrayList collectYTransitions(LongArrayList[] columns)
 	{
@@ -839,7 +851,7 @@ public class FullDataSourceV2
 			
 			
 			// Determine merged values for this slice
-			int id = determineMostCommonValueInColumnSlice(mergeIds, inputDataSource.mapping);
+			int id = determineMostCommonValueInColumnSlice(mergeIds, inputDataSource.mapping, scratch);
 			
 			// Only average light from sub-columns that match the winning ID.
 			// Otherwise light from an outvoted block (ie: surface water) can bleed
@@ -932,7 +944,7 @@ public class FullDataSourceV2
 		return true;
 	}
 	/** @param mapping can be included to ignore air ID's, otherwise all 4 values are treated equally */
-	private static int determineMostCommonValueInColumnSlice(int[] sliceArray, @Nullable FullDataPointIdMap mapping)
+	private static int determineMostCommonValueInColumnSlice(int[] sliceArray, @Nullable FullDataPointIdMap mapping, MergeScratch scratch)
 	{
 		if (RUN_UPDATE_DEV_VALIDATION)
 		{
@@ -952,7 +964,7 @@ public class FullDataSourceV2
 		for (int i = 0; i < 4; i++)
 		{
 			int value = sliceArray[i];
-			if (mapping != null && mapping.getBlockStateWrapper(value).isAir())
+			if (mapping != null && scratch.isAir(mapping, value))
 			{
 				// always overwrite air to prevent holes in hollow structures
 				continue;

@@ -52,8 +52,25 @@ public class DhDataOutputStream extends DataOutputStream
 			return buffer;
 		}
 	}
+	private static final ArrayBlockingQueue<byte[]> SOURCE_BUFFERS = new ArrayBlockingQueue<>(8);
 	private static final class ExposedByteStream extends ByteArrayOutputStream {
+		private boolean recycled;
+		ExposedByteStream(boolean pooled) {
+			super(32);
+			if (pooled) {
+				byte[] cached = SOURCE_BUFFERS.poll();
+				if (cached != null) this.buf = cached;
+			}
+		}
 		byte[] buffer() { return this.buf; }
+		void recycle() {
+			if (recycled) return;
+			recycled = true;
+			byte[] returned = this.buf;
+			this.buf = new byte[0];
+			this.count = 0;
+			if (returned.length <= MAX_RETAINED_COMPRESS_BYTES) SOURCE_BUFFERS.offer(returned);
+		}
 	}
 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
 	private static final ThreadLocal<ResettableArrayCache> LZMA_RESETTABLE_ARRAY_CACHE_GETTER = ThreadLocal.withInitial(() -> new ResettableArrayCache(new LzmaArrayCache()));
@@ -72,7 +89,7 @@ public class DhDataOutputStream extends DataOutputStream
 	 * @param outputByteArray where the contents of this stream will be written to when done
 	 */
 	public static DhDataOutputStream create(EDhApiDataCompressionMode compressionMode, ByteArrayList outputByteArray) throws IOException
-	{ return new DhDataOutputStream(new ExposedByteStream(), compressionMode, outputByteArray); }
+	{ return new DhDataOutputStream(new ExposedByteStream(compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK), compressionMode, outputByteArray); }
 	private DhDataOutputStream(ExposedByteStream wrappedByteStream, EDhApiDataCompressionMode compressionMode, ByteArrayList outputByteArray) throws IOException
 	{ 
 		super(warpStream(wrappedByteStream, compressionMode));
@@ -136,8 +153,11 @@ public class DhDataOutputStream extends DataOutputStream
 	//================//
 	
 	@Override
-	public void close() throws IOException 
+	public synchronized void close() throws IOException
 	{
+		boolean block = this.compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK;
+		if (block && this.wrappedByteStream.recycled) return;
+		try {
 		super.close();
 		
 		
@@ -169,7 +189,9 @@ public class DhDataOutputStream extends DataOutputStream
 		{
 			this.outputByteArray.addElements(0, this.wrappedByteStream.buffer(), 0, this.wrappedByteStream.size());
 		}
-		
+		} finally {
+			if (block) this.wrappedByteStream.recycle();
+		}
 	}
 	
 	

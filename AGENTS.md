@@ -21,3 +21,5 @@ Target: Minecraft 1.12.2 Forge/Cleanroom, Debian 13 Linux x86_64, Ryzen 7 7735HS
 10. A10 and later changes must keep A9 release available as rollback. Do not bypass modded getActualState, biome overrides, lighting ownership checks or SQL connection lifecycle without parity tests. Keep native flags unchanged absent target-hardware evidence.
 
 11. A10 (`2f4977b0db37840eb1365a629ab9563dd4b49683`) is the latest owner-confirmed qualitative performance comparison point; A9 remains the designated fallback. Preserve both releases. Compare new candidates against A10 and official 3.4.1. Do not interpret cascading-generation warnings as completed LOD throughput. Keep one consolidated build and mandatory compatibility gates.
+
+12. A11 (`c007b28db33928102285671d50c86781b64d336b`, release `3.4.1-A11-zen3-c007b28`) is the latest owner-confirmed qualitative gameplay checkpoint. A12 uses pinned GCC 16.2.0 for both rebuilt native libraries. Fail rather than fall back to older compiler; retain ABI gates. Do not assume newer GCC or more flags improve game throughput. Preserve A9/A10/A11 releases.

@@ -139,8 +139,8 @@ public class DhLightingEngine
 		StableLightPosStack skyLightWorldPosQueue = null;
 		try
 		{
-			blockLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
-			skyLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
+			if (updateBlockLight) blockLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
+			if (updateSkyLight) skyLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
 			
 			
 			
@@ -224,6 +224,8 @@ public class DhLightingEngine
 						
 						int maxY = neighborChunk.getMaxNonEmptyHeight();
 						int minY = neighborChunk.getInclusiveMinBuildHeight();
+						final int chunkMinX = neighborChunk.getMinBlockX();
+						final int chunkMinZ = neighborChunk.getMinBlockZ();
 						
 						// get the adjacent chunk's sky lights
 						for (int relX = 0; relX < LodUtil.CHUNK_WIDTH; relX++) // relative block pos
@@ -242,7 +244,7 @@ public class DhLightingEngine
 									
 									
 									// add sky light to the queue
-									skyLightWorldPosQueue.push(neighborChunk.getMinBlockX() + relX, y, neighborChunk.getMinBlockZ() + relZ, maxSkyLight);
+									skyLightWorldPosQueue.push(chunkMinX + relX, y, chunkMinZ + relZ, maxSkyLight);
 									
 									// set the chunk's sky light
 									neighborChunk.setDhSkyLight(relX, y, relZ, maxSkyLight);
@@ -862,6 +864,8 @@ public class DhLightingEngine
 				
 				if (stableArray != null)
 				{
+					// A failed lighting task may return a partially populated stack.
+					java.util.Arrays.fill(stableArray.indexByLightLevel, -1);
 					lightArrayCache.add(stableArray);
 				}
 			}

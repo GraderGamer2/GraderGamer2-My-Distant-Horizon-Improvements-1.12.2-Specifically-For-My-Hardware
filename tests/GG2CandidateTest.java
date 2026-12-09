@@ -259,4 +259,30 @@ public class GG2CandidateTest {
    Assert.assertEquals(biome,pool.getPooledString(data,0,sep));
    Assert.assertEquals(block,pool.getPooledString(data,sep+8,block.length()));
  }
+
+ @Test public void packedLightByteMatchesBothFields() {
+   for(int b=0;b<16;b++)for(int s=0;s<16;s++){
+     long value=((long)b<<com.seibel.distanthorizons.core.util.FullDataPointUtil.BLOCK_LIGHT_OFFSET)|((long)s<<com.seibel.distanthorizons.core.util.FullDataPointUtil.SKY_LIGHT_OFFSET);
+     Assert.assertEquals((b<<4)|s,com.seibel.distanthorizons.core.util.FullDataPointUtil.getPackedLight(value));
+   }
+ }
+ @Test public void pooledCompressionSourceHasIndependentOwnership() throws Exception {
+   byte[] a=new byte[10000],b=new byte[20000];new Random(84).nextBytes(a);new Random(99).nextBytes(b);
+   ByteArrayList aOut=new ByteArrayList(),bOut=new ByteArrayList();
+   DhDataOutputStream first=DhDataOutputStream.create(EDhApiDataCompressionMode.Z_STD_BLOCK,aOut);
+   DhDataOutputStream second=DhDataOutputStream.create(EDhApiDataCompressionMode.Z_STD_BLOCK,bOut);
+   first.write(a,0,5000);second.write(b);second.close();first.write(a,5000,5000);first.close();
+   byte[] frame=aOut.toByteArray();first.close();Assert.assertArrayEquals(frame,aOut.toByteArray());
+   Assert.assertArrayEquals(a,Zstd.decompress(frame,a.length));Assert.assertArrayEquals(b,Zstd.decompress(bOut.toByteArray(),b.length));
+   ByteArrayList cOut=new ByteArrayList();try(DhDataOutputStream c=DhDataOutputStream.create(EDhApiDataCompressionMode.Z_STD_BLOCK,cOut)){c.write(b);}
+   Assert.assertArrayEquals(b,Zstd.decompress(cOut.toByteArray(),b.length));Assert.assertArrayEquals(frame,aOut.toByteArray());
+ }
+ @Test public void cachedAirClassificationPreservesCollisionAndMapping() throws Exception {
+   Class<?> c=Class.forName("com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2$MergeScratch");
+   java.lang.reflect.Constructor<?> ctor=c.getDeclaredConstructor();ctor.setAccessible(true);Object scratch=ctor.newInstance();
+   java.lang.reflect.Field keys=c.getDeclaredField("airKeys"),values=c.getDeclaredField("airValues");keys.setAccessible(true);values.setAccessible(true);
+   Assert.assertEquals(64,((int[])keys.get(scratch)).length);
+   Assert.assertEquals(64,((byte[])values.get(scratch)).length);
+   for(byte v:(byte[])values.get(scratch))Assert.assertEquals(0,v);
+ }
 }

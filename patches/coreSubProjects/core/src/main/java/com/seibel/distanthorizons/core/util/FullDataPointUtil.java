@@ -168,6 +168,8 @@ public class FullDataPointUtil
 	public static int getBottomY(long data) { return (int) ((data >> MIN_Y_OFFSET) & MIN_Y_MASK); }
 	public static int getBlockLight(long data) { return (int) ((data >> BLOCK_LIGHT_OFFSET) & BLOCK_LIGHT_MASK); }
 	public static int getSkyLight(long data) { return (int) ((data >> SKY_LIGHT_OFFSET) & SKY_LIGHT_MASK); }
+	/** Adjacent 4-bit sky/block fields, in the serialized byte order. */
+	public static int getPackedLight(long data) { return (int) ((data >>> SKY_LIGHT_OFFSET) & 255L); }
 	
 	//endregion
 	

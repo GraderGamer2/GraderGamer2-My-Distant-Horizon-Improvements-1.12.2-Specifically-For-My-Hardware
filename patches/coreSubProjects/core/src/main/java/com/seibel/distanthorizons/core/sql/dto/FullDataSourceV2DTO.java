@@ -441,7 +441,7 @@ public class FullDataSourceV2DTO
 						int height = FullDataPointUtil.getHeight(data);
 						int bottomY = FullDataPointUtil.getBottomY(data);
 						
-						boolean hasLight = (FullDataPointUtil.getBlockLight(data) | FullDataPointUtil.getSkyLight(data)) != LodUtil.MIN_MC_LIGHT;
+						boolean hasLight = FullDataPointUtil.getPackedLight(data) != 0;
 						
 						// all datapoints are contiguous, with no gaps
 						// so having both height and bottomY is redundant. We could store the prediction
@@ -514,9 +514,7 @@ public class FullDataSourceV2DTO
 					for (int y = 0; y < size; y++)
 					{
 						long data = elements[y];
-						int blockLight = FullDataPointUtil.getBlockLight(data);
-						int skyLight = FullDataPointUtil.getSkyLight(data);
-						byte packedLight = (byte) ((blockLight << 4) | skyLight);
+						byte packedLight = (byte) FullDataPointUtil.getPackedLight(data);
 						if (packedLight != 0)
 						{
 							compressedOut.writeByte(packedLight);

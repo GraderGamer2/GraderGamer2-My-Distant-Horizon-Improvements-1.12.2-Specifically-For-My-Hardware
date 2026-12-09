@@ -108,19 +108,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: A11-test-diagnostics
+          name: A12-test-diagnostics
           path: |
             ${{ runner.temp }}/dh-build/coreSubProjects/core/build/test-results/test/
             jit-effective-flags.txt
           if-no-files-found: warn
-      - name: Verify targeted A11 regression test results
+      - name: Verify targeted A12 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A11 regression tests not executed"
+          assert len(reports)==1, "A12 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=19 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=22 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -141,7 +141,34 @@ jobs:
           path: candidate/
           if-no-files-found: error
 
+  gcc16:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/gg2-gcc-16.2.0
+          key: gcc-16.2.0-c-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh') }}
+      - name: Install compiler prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev libisl-dev zlib1g-dev flex bison texinfo xz-utils zstd
+      - name: Build and verify pinned GCC 16.2.0
+        run: bash scripts/install-gcc16.sh "$HOME/gg2-gcc-16.2.0"
+      - name: Archive shared compiler
+        run: tar -I 'zstd -3 -T0' -cf gcc16.tar.zst -C "$HOME" gg2-gcc-16.2.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gcc16-toolchain
+          path: gcc16.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+
   native-zen3:
+    needs: gcc16
     strategy:
       fail-fast: false
       matrix:
@@ -162,8 +189,18 @@ jobs:
         with:
           path: ~/.cache/gg2-build-deps
           key: slf4j-api-1.7.36-d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0
-      - name: Build relocated native library with GCC
-        run: bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: gcc16-toolchain
+          path: compiler/
+      - name: Restore verified GCC toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgmp10 libmpfr6 libmpc3 libisl23 zlib1g zstd
+          tar -I zstd -xf compiler/gcc16.tar.zst -C "$HOME"
+          test "$("$HOME/gg2-gcc-16.2.0/bin/gcc" -dumpfullversion)" = 16.2.0
+      - name: Build relocated native library with GCC 16.2.0
+        run: CC="$HOME/gg2-gcc-16.2.0/bin/gcc" bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
       - uses: actions/upload-artifact@v4
         with:
           name: relocated-${{ matrix.library }}-zen3
@@ -230,19 +267,19 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A11-linux-zen3-native
+          name: A12-linux-zen3-native
           path: zen3/
       - name: Publish the single Zen 3 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A11-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A12-zen3-${GITHUB_SHA:0:7}"
           shopt -s nullglob
           jars=(zen3/*.jar)
           [[ "${#jars[@]}" -eq 1 && "${jars[0]##*/}" == "DistantHorizons-3.4.1-1.12.2-forge.jar" ]]
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" zen3/* --clobber
           else
-            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A11 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC-optimized Zstd and SQLite. Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A12 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC 16.2.0-optimized Zstd and SQLite. Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
           fi

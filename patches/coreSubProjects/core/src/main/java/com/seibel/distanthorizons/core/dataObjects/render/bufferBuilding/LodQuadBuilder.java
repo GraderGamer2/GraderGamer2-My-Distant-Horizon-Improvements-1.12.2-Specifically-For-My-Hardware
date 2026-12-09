@@ -488,6 +488,7 @@ public class LodQuadBuilder implements AutoCloseable
 		ArrayList<ByteBuffer> byteBufferList = new ArrayList<>(3);
 		
 		int byteBufferSize = getMaxBufferByteSize();
+		final int bytesPerQuad = this.vertexFormat.bytesPerVertex * 4;
 		
 		ByteBuffer buffer = null;
 		// the box face directions, then the model quads
@@ -502,12 +503,12 @@ public class LodQuadBuilder implements AutoCloseable
 			}
 			
 			// put all the quads in this direction into the buffer
-			for (int quadIndex = 0; quadIndex < quads.size(); quadIndex++)
+			for (int quadIndex = 0, quadCount = quads.size(); quadIndex < quadCount; quadIndex++)
 			{
 				// if this is the first iteration or the buffer is full, 
 				// create a new buffer
 				if (buffer == null 
-					|| buffer.remaining() < this.vertexFormat.bytesPerVertex * 4)
+					|| buffer.remaining() < bytesPerQuad)
 				{
 					if ((byteBufferList.size() + 1) > checkout.getByteBufferWrapperCount())
 					{

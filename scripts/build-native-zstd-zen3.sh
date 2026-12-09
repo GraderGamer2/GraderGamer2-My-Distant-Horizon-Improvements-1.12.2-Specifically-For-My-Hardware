@@ -5,7 +5,8 @@ mkdir -p "$dest"
 profile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../profiles" && pwd)"
 mapfile -t native_cflags < "$profile_dir/zen3-native-cflags.txt"
 mapfile -t native_ldflags < "$profile_dir/zen3-native-ldflags.txt"
-cc="${CC:-gcc}"
+cc="${CC:?Set CC to pinned GCC 16.2.0}"
+test "$("$cc" -dumpfullversion)" = 16.2.0
 "$cc" --version
 printf 'int main(void) { return 0; }\n' | "$cc" "${native_cflags[@]}" "${native_ldflags[@]}" -x c - -o "$dest/compiler-probe"
 rm "$dest/compiler-probe"

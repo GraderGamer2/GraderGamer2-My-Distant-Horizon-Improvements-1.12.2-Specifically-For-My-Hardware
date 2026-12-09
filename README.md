@@ -71,3 +71,7 @@ Seven further core optimizations, 29 overlays total, with the A9 scheduler parit
 ## A11 — lighting scratch and terrain data hot paths
 
 A10 passed CI and the owner reported faster initial LOD loading. A11 keeps A9/A10 releases and scheduler parity, and batches reduced lighting scratch preallocation, direct packed-column operations, fused light averaging, and mapping deserialization without changing the format. [A11 notes](docs/CANDIDATE-A11.md). Actual gameplay improvement remains unverified.
+
+## A12 — GCC 16.2.0 and further hot-path work
+
+Upgrade both rebuilt native libraries to checksum-pinned GCC 16.2.0, shared compiler cache/artifact, retain Zen 3 flags. Further optimize air classifications, lighting scratch use, packed lighting serialization, compression source buffers and mesh loop invariants. [A12 notes](docs/CANDIDATE-A12.md). A11 remains latest owner-confirmed checkpoint; A9/A10 retained.
