@@ -103,14 +103,14 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/dh-build"
           bash gradlew --no-daemon clean build :core:test -PmcVer=1.12.2 -PinfoGitCommit=b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d -PinfoGitBranch=main -PinfoBuildSource=User -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_25_X64
-      - name: Verify targeted A4 regression test results
+      - name: Verify targeted A5 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A4 regression tests not executed"
+          assert len(reports)==1, "A5 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=7 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=9 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -146,6 +146,8 @@ jobs:
         with:
           name: aggressive-candidate-3.4.1
           path: standard/
+      - name: Verify Linux packaging regression
+        run: python3 tests/test_package_linux.py
       - name: Strip non-Linux and non-x86-64 native payloads
         run: |
           python3 scripts/package-linux.py standard linux-dist
@@ -160,16 +162,16 @@ jobs:
           java -Xcheck:jni --enable-native-access=ALL-UNNAMED -Djava.library.path="$RUNNER_TEMP/empty-lib" -Djava.io.tmpdir="$RUNNER_TEMP/smoke-tmp" -cp "$RUNNER_TEMP:$jar:$RUNNER_TEMP/slf4j-api.jar" ShadedNativeSmoke baseline "$RUNNER_TEMP/exchange"
       - uses: actions/upload-artifact@v4
         with:
-          name: A4-linux-x86_64
+          name: A5-linux-x86_64
           path: linux-dist/
       - name: Publish Linux-only candidate release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A4-linux-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A5-linux-${GITHUB_SHA:0:7}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A4 Linux x86-64" --notes "Original Linux native binaries, optimized Java code. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A4.md."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A5 Linux x86-64" --notes "Original Linux native binaries, optimized Java code. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A5.md."
           fi
           gh release upload "$tag" linux-dist/* --clobber
 
@@ -222,6 +224,8 @@ jobs:
         with:
           name: relocated-sqlite-zen3
           path: sqlite/
+      - name: Verify Linux packaging regression
+        run: python3 tests/test_package_linux.py
       - name: Assemble and verify native exports
         run: |
           set -euo pipefail
@@ -245,15 +249,15 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A4-linux-zen3-native
+          name: A5-linux-zen3-native
           path: zen3/
       - name: Publish Zen3 candidate release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A4-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A5-zen3-${GITHUB_SHA:0:7}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A4 Linux Zen 3" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A5 Linux Zen 3" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
           fi
           gh release upload "$tag" zen3/* --clobber

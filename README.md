@@ -27,3 +27,7 @@ A2 passed compile, targeted regressions and fingerprints. A3 batches downsamplin
 ## A4 — Linux x86-64 releases
 
 A3 passed all five regression tests and the raw Zstd JNI smoke test. A4 batches render-priority snapshots, terrain scratch reuse, small generation queue scans, scheduler ordering and rolling average corrections. [GitHub Releases](../../releases) will contain Linux x86-64-only prereleases when the packaging and JNI tests pass, with the official drop-in filename. The Zen3 native candidate is separate from the original-native fallback. [A4 notes](docs/CANDIDATE-A4.md).
+
+## A5 — packaging fix and throughput
+
+A4 Java compilation, seven tests and both relocated native builds passed; packaging failed because writing an original ZipInfo object mutates its header offset. A5 copies the metadata and adds a synthetic archive regression test. Adds bulk metadata serialization, primitive terrain DTO array loops, constant masks and bounded mesh sort scratch. [A5 notes](docs/CANDIDATE-A5.md). Release jobs are gated and still publish Linux-only candidates with the official filename.

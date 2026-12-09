@@ -105,4 +105,33 @@ public class GG2CandidateTest {
    columns[0].add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1,3,0,(byte)0,(byte)0));
    Assert.assertEquals(java.util.Arrays.asList(0,3),m.invoke(null,columns,bits,result));
  }
+
+ @Test public void bulkMetadataSerializationPreservesExactBytes() throws Exception {
+   Class<?> dto=com.seibel.distanthorizons.core.sql.dto.FullDataSourceV2DTO.class;
+   byte[] raw=new byte[4096];new Random(77).nextBytes(raw);
+   ByteArrayList input=new ByteArrayList(raw); input.ensureCapacity(raw.length+500);
+   for(String method:new String[]{"writeGenerationStepsToBlob","writeWorldCompressionModeToBlob"}){
+     java.lang.reflect.Method m=dto.getDeclaredMethod(method,ByteArrayList.class,ByteArrayList.class,EDhApiDataCompressionMode.class);
+     m.setAccessible(true);
+     for(EDhApiDataCompressionMode mode:new EDhApiDataCompressionMode[]{EDhApiDataCompressionMode.UNCOMPRESSED,EDhApiDataCompressionMode.Z_STD_BLOCK}){
+       ByteArrayList output=new ByteArrayList();m.invoke(null,input,output,mode);
+       Assert.assertArrayEquals(raw,mode==EDhApiDataCompressionMode.UNCOMPRESSED?output.toByteArray():Zstd.decompress(output.toByteArray(),raw.length));
+     }
+   }
+ }
+ @Test public void packedTerrainRoundTrip() throws Exception {
+   Class<?> dto=com.seibel.distanthorizons.core.sql.dto.FullDataSourceV2DTO.class;
+   Class<?> cols=it.unimi.dsi.fastutil.longs.LongArrayList[].class;
+   Class<?> dir=com.seibel.distanthorizons.core.enums.EDhDirection.class;
+   java.lang.reflect.Method write=dto.getDeclaredMethod("writeDataSourceDataArrayToBlobV2",cols,ByteArrayList.class,dir,EDhApiDataCompressionMode.class);
+   java.lang.reflect.Method read=dto.getDeclaredMethod("readBlobToDataSourceDataArrayV2",ByteArrayList.class,cols,dir,EDhApiDataCompressionMode.class);
+   write.setAccessible(true);read.setAccessible(true);
+   int w=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.WIDTH;
+   it.unimi.dsi.fastutil.longs.LongArrayList[] input=new it.unimi.dsi.fastutil.longs.LongArrayList[w*w],output=new it.unimi.dsi.fastutil.longs.LongArrayList[w*w];
+   for(int i=0;i<w*w;i++){input[i]=new it.unimi.dsi.fastutil.longs.LongArrayList();output[i]=new it.unimi.dsi.fastutil.longs.LongArrayList();if(i%5==0)input[i].add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1+i%11,3,11,(byte)(i%16),(byte)(i%16)));}
+   for(EDhApiDataCompressionMode mode:new EDhApiDataCompressionMode[]{EDhApiDataCompressionMode.UNCOMPRESSED,EDhApiDataCompressionMode.Z_STD_BLOCK}){
+     ByteArrayList encoded=new ByteArrayList();write.invoke(null,input,encoded,null,mode);read.invoke(null,encoded,output,null,mode);
+     for(int x=1;x<w-1;x++)for(int z=1;z<w-1;z++){int i=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.relativePosToIndex(x,z);Assert.assertEquals(input[i],output[i]);}
+   }
+ }
 }

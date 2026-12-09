@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import hashlib,json,pathlib,re,subprocess,sys,tempfile,zipfile
+import copy,hashlib,json,pathlib,re,subprocess,sys,tempfile,zipfile
 source,out=map(pathlib.Path,sys.argv[1:3])
 out.mkdir(parents=True,exist_ok=True)
 jars=list(source.glob("*.jar"))
@@ -23,6 +23,7 @@ report={"removed":[],"native":{}}
 with tempfile.TemporaryDirectory() as tmp,zipfile.ZipFile(jar) as zin:
     names=set(zin.namelist())
     assert keep<=names
+    assert len(names)==len(zin.infolist()) and zin.testzip() is None, 'Invalid input archive'
     assert not any(n.upper().startswith("META-INF/") and n.upper().endswith((".SF",".RSA",".DSA",".EC")) for n in names),"Signed input"
     removed=set()
     for n in names:
@@ -51,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp,zipfile.ZipFile(jar) as zin:
         for entry in zin.infolist():
             n=entry.filename
             if n in removed:continue
-            zout.writestr(entry,replacements[n].read_bytes() if n in replacements else zin.read(n))
+            zout.writestr(copy.copy(entry),replacements[n].read_bytes() if n in replacements else zin.read(n))
     with zipfile.ZipFile(out/jar.name) as z:
         assert z.testzip() is None and set(z.namelist())==names-removed and len(z.namelist())==len(names-removed)
         assert all(z.read(n)==zin.read(n) for n in names-removed-replacements.keys())

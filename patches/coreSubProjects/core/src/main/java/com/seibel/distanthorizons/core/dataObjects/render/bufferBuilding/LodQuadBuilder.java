@@ -378,7 +378,11 @@ public class LodQuadBuilder implements AutoCloseable
 	}
 	
 	/** Sorts by the pre-computed sort keys, equal quads keep their order */
-	private static void sortQuads(ArrayList<BufferQuad> quads, BufferMergeDirectionEnum mergeDirection)
+	private static final int MAX_RETAINED_SORT_CAPACITY = 65536;
+	private BufferQuad[] sortQuadsScratch = new BufferQuad[0];
+	private long[] sortKeysScratch = new long[0];
+	private int[] sortOrderScratch = new int[0];
+	private void sortQuads(ArrayList<BufferQuad> quads, BufferMergeDirectionEnum mergeDirection)
 	{
 
 		final int count = quads.size();
@@ -409,26 +413,40 @@ public class LodQuadBuilder implements AutoCloseable
 			}
 			return;
 		}
-		BufferQuad[] unsortedQuads = quads.toArray(new BufferQuad[count]);
-		long[] sortKeys = new long[unsortedQuads.length];
-		int[] sortedOrder = new int[unsortedQuads.length];
-		for (int i = 0; i < unsortedQuads.length; i++)
-		{
-			sortKeys[i] = (mergeDirection == BufferMergeDirectionEnum.EastWest)
-				? unsortedQuads[i].sortKeyEastWest
-				: unsortedQuads[i].sortKeyNorthSouth;
-			sortedOrder[i] = i;
+		BufferQuad[] unsortedQuads;
+		long[] sortKeys;
+		int[] sortedOrder;
+		if (count <= MAX_RETAINED_SORT_CAPACITY) {
+			if (sortQuadsScratch.length < count) {
+				int capacity = Math.min(MAX_RETAINED_SORT_CAPACITY, Math.max(count, sortQuadsScratch.length * 2));
+				sortQuadsScratch = new BufferQuad[capacity];
+				sortKeysScratch = new long[capacity];
+				sortOrderScratch = new int[capacity];
+			}
+			unsortedQuads = sortQuadsScratch;
+			sortKeys = sortKeysScratch;
+			sortedOrder = sortOrderScratch;
+		} else {
+			unsortedQuads = new BufferQuad[count];
+			sortKeys = new long[count];
+			sortedOrder = new int[count];
 		}
-		
-		LongArrays.radixSortIndirect(sortedOrder, sortKeys, true);
-		for (int i = 0; i < unsortedQuads.length; i++)
-		{
-			quads.set(i, unsortedQuads[sortedOrder[i]]);
+		try {
+			for (int i = 0; i < count; i++) {
+				BufferQuad quad = quads.get(i);
+				unsortedQuads[i] = quad;
+				sortKeys[i] = eastWest ? quad.sortKeyEastWest : quad.sortKeyNorthSouth;
+				sortedOrder[i] = i;
+			}
+			LongArrays.radixSortIndirect(sortedOrder, sortKeys, 0, count, true);
+			for (int i = 0; i < count; i++) quads.set(i, unsortedQuads[sortedOrder[i]]);
+		} finally {
+			Arrays.fill(unsortedQuads, 0, count, null);
 		}
 	}
 	
 	/** Merges all of this builder's quads for the given directionIndex (up, down, left, etc.) in the given direction */
-	private static long mergeQuadsInternal(ArrayList<BufferQuad>[] list, int directionIndex, BufferMergeDirectionEnum mergeDirection)
+	private long mergeQuadsInternal(ArrayList<BufferQuad>[] list, int directionIndex, BufferMergeDirectionEnum mergeDirection)
 	{
 		if (list[directionIndex].size() <= 1)
 		{
