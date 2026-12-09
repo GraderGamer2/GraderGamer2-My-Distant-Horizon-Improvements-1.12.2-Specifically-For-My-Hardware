@@ -39,6 +39,19 @@ public class ShadedNativeSmoke {
    Path hashPath=exchange.resolve("xxhash.txt");
    if(mode.equals("baseline"))Files.write(hashPath,Integer.toString(checksum).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
    else if(checksum!=Integer.parseInt(new String(Files.readAllBytes(hashPath),java.nio.charset.StandardCharsets.US_ASCII)))throw new AssertionError("XXHash mismatch");
+   Class<?> xh64=Class.forName("DistantHorizons.libraries.jpountz.xxhash.XXHash64");
+   Object x64=xf.getMethod("hash64").invoke(xfactory);
+   Method hash64=xh64.getMethod("hash",byte[].class,int.class,int.class,long.class);
+   long slice=(Long)hash64.invoke(x64,ldata,17,ldata.length-34,42L);
+   byte[] copied=Arrays.copyOfRange(ldata,17,ldata.length-17);
+   if(slice!=(Long)hash64.invoke(x64,copied,0,copied.length,42L))throw new AssertionError("XXHash64 sliced input");
+   Path hash64Path=exchange.resolve("xxhash64.txt");
+   if(mode.equals("baseline"))Files.writeString(hash64Path,Long.toString(slice));
+   else if(slice!=Long.parseLong(Files.readString(hash64Path)))throw new AssertionError("XXHash64 cross-JAR mismatch");
+   for(Class<?> type:new Class<?>[]{lf,xf}){
+     try {System.out.println(type.getName()+" native factory: "+type.getMethod("nativeInstance").invoke(null));}
+     catch(java.lang.reflect.InvocationTargetException failure){System.out.println(type.getName()+" native unavailable: "+failure.getCause());}
+   }
    System.out.println("LZ4 factory: "+factory+" compressor "+lz.getClass().getName()+"; XXHash factory: "+xfactory);
    Class.forName("dh_sqlite.JDBC");
    try(Connection c=DriverManager.getConnection("jdbc:dh_sqlite:"+exchange.resolve("interop.sqlite").toAbsolutePath());Statement s=c.createStatement()){

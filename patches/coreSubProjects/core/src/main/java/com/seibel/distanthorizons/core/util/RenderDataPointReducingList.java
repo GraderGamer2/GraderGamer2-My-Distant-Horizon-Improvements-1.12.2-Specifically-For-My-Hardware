@@ -138,6 +138,9 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
 	public void populate(ColumnRenderView view, LongPredicate isModel)
 	{
 		int size = view.size;
+		// A pooled reducer may have held a previous non-empty column.
+		this.setSizeWithAir(0);
+		this.setSizeWithoutAir(0);
 		if (size == 0) 
 		{
 			this.setLowest(NULL);
@@ -162,7 +165,7 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
 		int arrayCapacity = (size << 1) - 1;
 		this.sortingArray = this.pooledArraysCheckout.getShortArray(0, arrayCapacity);
 		this.links = this.pooledArraysCheckout.getLongArray(0, arrayCapacity);
-		java.util.Arrays.fill(this.links.elements(), DEFAULT_LINKS);
+		java.util.Arrays.fill(this.links.elements(), 0, arrayCapacity, DEFAULT_LINKS);
 		this.data = this.pooledArraysCheckout.getLongArray(1, arrayCapacity);
 		this.isModelByIndex = this.pooledArraysCheckout.getByteArray(0, arrayCapacity);
 		
@@ -503,10 +506,12 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
 	// class methods to try reducing GC pressure vs in-line lambdas
 	private int sortBySizeComparator(int index1, int index2)
 	{
-		return Integer.compare(
-			this.getSize(this.getSortingIndex(index1)),
-			this.getSize(this.getSortingIndex(index2))
-		);
+		short[] order = this.sortingArray.elements();
+		long[] values = this.data.elements();
+		long a = values[Short.toUnsignedInt(order[index1])];
+		long b = values[Short.toUnsignedInt(order[index2])];
+		return Integer.compare(RenderDataPointUtil.getYMax(a) - RenderDataPointUtil.getYMin(a),
+				RenderDataPointUtil.getYMax(b) - RenderDataPointUtil.getYMin(b));
 	}
 	private void sortBySizeSwapper(int index1, int index2) { ShortArrays.swap(this.sortingArray.elements(), index1, index2); }
 	
@@ -530,10 +535,10 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
 	// class methods to try reducing GC pressure vs in-line lambdas
 	private int sortByPositionComparator(int index1, int index2)
 	{
-		return Integer.compare(
-			this.getMinY(this.getSortingIndex(index1)),
-			this.getMinY(this.getSortingIndex(index2))
-		);
+		short[] order = this.sortingArray.elements();
+		long[] values = this.data.elements();
+		return Integer.compare(RenderDataPointUtil.getYMin(values[Short.toUnsignedInt(order[index1])]),
+				RenderDataPointUtil.getYMin(values[Short.toUnsignedInt(order[index2])]));
 	}
 	private void sortByPositionSwapper(int index1, int index2) { ShortArrays.swap(this.sortingArray.elements(), index1, index2); }
 	

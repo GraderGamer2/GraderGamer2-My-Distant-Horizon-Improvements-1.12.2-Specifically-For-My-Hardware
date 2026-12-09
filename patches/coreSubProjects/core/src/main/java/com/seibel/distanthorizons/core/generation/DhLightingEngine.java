@@ -223,6 +223,7 @@ public class DhLightingEngine
 						{
 							for (int relZ = 0; relZ < LodUtil.CHUNK_WIDTH; relZ++)
 							{
+								final int worldX = chunkMinX + relX, worldZ = chunkMinZ + relZ;
 								// set each pos sky light all the way down until an opaque block is hit
 								for (int y = maxY; y >= minY; y--)
 								{
@@ -235,7 +236,7 @@ public class DhLightingEngine
 									
 									
 									// add sky light to the queue
-									skyLightWorldPosQueue.push(chunkMinX + relX, y, chunkMinZ + relZ, maxSkyLight);
+									skyLightWorldPosQueue.push(worldX, y, worldZ, maxSkyLight);
 									
 									// set the chunk's sky light
 									neighborChunk.setDhSkyLight(relX, y, relZ, maxSkyLight);
@@ -362,6 +363,7 @@ public class DhLightingEngine
 				iterations++;
 				
 				int lightValue = lightPos.lightValue;
+				int maximumPropagatedLight = lightValue - 1;
 				
 				
 				// propagate the lighting in each cardinal direction, IE: -x, +x, -y, +y, -z, +z
@@ -389,7 +391,7 @@ public class DhLightingEngine
 					
 					
 					int currentBlockLight = getLightFunc.getLight(neighbourChunk, relNeighbourBlockPos);
-					if (currentBlockLight >= (lightValue - 1))
+					if (currentBlockLight >= maximumPropagatedLight)
 					{
 						// short circuit for when the light value at this position
 						// is already greater-than what we could set it

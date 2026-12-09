@@ -85,3 +85,7 @@ A12 passed Java tests but its incomplete GCC runtime installation failed at link
 ## A14 — validated self-hosted GCC 16.2.0
 
 Adopts the cached stage 3 compiler from successful run 48308323489; four targeted compiler object comparisons passed. No full canonical bootstrap claim. Retains all A13 Java and native target optimizations and compatibility gates; isolates compiler change for comparison. No automatic GCC rebuilding. [A14 notes](docs/CANDIDATE-A14.md).
+
+## A15 — consolidated DH hot paths
+
+Retains the exact validated stage 3 GCC cache. Batches terrain palette, primitive geometry, lighting reset, SQLite BLOB/query and bounded compression-memory changes. Native LZ4/XXHash linkage investigation remains gated; no unsafe activation. [A15 notes](docs/CANDIDATE-A15.md).

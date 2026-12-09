@@ -323,4 +323,53 @@ public class GG2CandidateTest {
    Assert.assertEquals(false,m.invoke(scratch,mapping,64));Assert.assertEquals(2,calls[0]);
    Assert.assertEquals(true,m.invoke(scratch,mapping,0));Assert.assertEquals(3,calls[0]);
  }
+
+ @Test public void importPaletteCacheMatchesUncachedIdsAcrossCollisions() {
+   Class<?> bc=com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper.class;
+   Class<?> sc=com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper.class;
+   com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper[] biomes=new com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper[9];
+   com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper[] blocks=new com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper[17];
+   for(int i=0;i<biomes.length;i++){final String key="biome"+i;biomes[i]=(com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper)java.lang.reflect.Proxy.newProxyInstance(bc.getClassLoader(),new Class[]{bc},(o,m,a)->{switch(m.getName()){case "hashCode":return key.hashCode();case "equals":return o==a[0];case "getSerialString":return key;default:throw new AssertionError(m.getName());}});}
+   for(int i=0;i<blocks.length;i++){final String key="block"+i;blocks[i]=(com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper)java.lang.reflect.Proxy.newProxyInstance(sc.getClassLoader(),new Class[]{sc},(o,m,a)->{switch(m.getName()){case "hashCode":return key.hashCode();case "equals":return o==a[0];case "getSerialString":return key;default:throw new AssertionError(m.getName());}});}
+   com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap a=new com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap(0),b=new com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap(0);
+   com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.ImportLookup cache=new com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.ImportLookup(b);
+   Random random=new Random(1501);
+   for(int i=0;i<10000;i++){int x=random.nextInt(biomes.length),y=random.nextInt(blocks.length);Assert.assertEquals(a.addIfNotPresentAndGetId(biomes[x],blocks[y]),cache.resolve(biomes[x],blocks[y]));Assert.assertEquals(a.size(),b.size());}
+   b.clear(0);
+   com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.ImportLookup fresh=new com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.ImportLookup(b);
+   Assert.assertEquals(0,fresh.resolve(biomes[8],blocks[16]));
+ }
+ @Test public void directBlobCopyPreservesOwnershipAndNullSemantics() throws Exception {
+   java.lang.reflect.Method m=com.seibel.distanthorizons.core.sql.repo.FullDataSourceV2Repo.class.getDeclaredMethod("copyBlob",byte[].class,ByteArrayList.class);m.setAccessible(true);
+   ByteArrayList list=new ByteArrayList(16);
+   for(int length:new int[]{0,1,8191,8192,8193,131072,3}){
+     byte[] raw=new byte[length];new Random(length).nextBytes(raw);
+     Assert.assertSame(list,m.invoke(null,raw,list));Assert.assertArrayEquals(raw,list.toByteArray());
+     if(length>0){byte previous=list.getByte(0);raw[0]^=1;Assert.assertEquals(previous,list.getByte(0));}
+   }
+   Assert.assertSame(list,m.invoke(null,null,list));Assert.assertTrue(list.isEmpty());
+   Assert.assertTrue(((ByteArrayList)m.invoke(null,null,null)).isEmpty());
+ }
+ @Test public void lightResetRestoresCountsAndUniformStorage() {
+   com.seibel.distanthorizons.core.wrapperInterfaces.chunk.ChunkLightStorage s=com.seibel.distanthorizons.core.wrapperInterfaces.chunk.ChunkLightStorage.createBlockLightStorage(0,32);
+   for(int pass=0;pass<4;pass++){
+     s.set(1,2,3,7);s.set(2,18,3,15);
+     s.clear();
+     for(int i=0;i<2;i++){Assert.assertEquals(4096,s.lightSections[i].counts[0]);Assert.assertNull(s.lightSections[i].data);for(int j=1;j<16;j++)Assert.assertEquals(0,s.lightSections[i].counts[j]);}
+     Assert.assertEquals(0,s.get(1,2,3));Assert.assertEquals(0,s.get(2,18,3));
+     s.set(1,2,3,9);s.set(1,2,3,0);Assert.assertNull(s.lightSections[0].data);
+   }
+ }
+ @Test public void reducerComparatorPreservesPackedKeysAndTies() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.util.RenderDataPointReducingList.class;
+   com.seibel.distanthorizons.core.util.RenderDataPointReducingList reducer=new com.seibel.distanthorizons.core.util.RenderDataPointReducingList();
+   java.lang.reflect.Field data=c.getDeclaredField("data"),sorting=c.getDeclaredField("sortingArray");data.setAccessible(true);sorting.setAccessible(true);
+   java.lang.reflect.Method bySize=c.getDeclaredMethod("sortBySizeComparator",int.class,int.class),byPos=c.getDeclaredMethod("sortByPositionComparator",int.class,int.class);bySize.setAccessible(true);byPos.setAccessible(true);
+   it.unimi.dsi.fastutil.longs.LongArrayList values=new it.unimi.dsi.fastutil.longs.LongArrayList();
+   it.unimi.dsi.fastutil.shorts.ShortArrayList order=new it.unimi.dsi.fastutil.shorts.ShortArrayList();
+   Random random=new Random(1502);
+   for(int i=0;i<96;i++){int y=random.nextInt(20);values.add(com.seibel.distanthorizons.core.util.RenderDataPointUtil.createDataPoint(0,0,0,0,y+1+random.nextInt(10),y,0,0,0));order.add((short)(95-i));}
+   data.set(reducer,values);sorting.set(reducer,order);
+   for(int i=0;i<96;i++)for(int j=0;j<96;j++){int a=reducer.getSortingIndex(i),b=reducer.getSortingIndex(j);Assert.assertEquals(Integer.compare(reducer.getSize(a),reducer.getSize(b)),bySize.invoke(reducer,i,j));Assert.assertEquals(Integer.compare(reducer.getMinY(a),reducer.getMinY(b)),byPos.invoke(reducer,i,j));}
+ }
 }

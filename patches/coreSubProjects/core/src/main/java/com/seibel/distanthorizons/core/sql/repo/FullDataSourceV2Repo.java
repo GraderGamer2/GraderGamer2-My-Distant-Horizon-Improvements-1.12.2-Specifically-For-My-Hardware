@@ -127,18 +127,18 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 		FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateEmptyDataSourceForDecoding();
 		
 		// set pooled arrays
-		dto.compressedDataByteArray = putAllBytes(resultSet.getBinaryStream("Data"), dto.compressedDataByteArray);
-		dto.compressedColumnGenStepByteArray = putAllBytes(resultSet.getBinaryStream("ColumnGenerationStep"), dto.compressedColumnGenStepByteArray);
-		dto.compressedWorldCompressionModeByteArray = putAllBytes(resultSet.getBinaryStream("ColumnWorldCompressionMode"), dto.compressedWorldCompressionModeByteArray);
-		dto.compressedMappingByteArray = putAllBytes(resultSet.getBinaryStream("Mapping"), dto.compressedMappingByteArray);
+		dto.compressedDataByteArray = copyBlob(resultSet.getBytes("Data"), dto.compressedDataByteArray);
+		dto.compressedColumnGenStepByteArray = copyBlob(resultSet.getBytes("ColumnGenerationStep"), dto.compressedColumnGenStepByteArray);
+		dto.compressedWorldCompressionModeByteArray = copyBlob(resultSet.getBytes("ColumnWorldCompressionMode"), dto.compressedWorldCompressionModeByteArray);
+		dto.compressedMappingByteArray = copyBlob(resultSet.getBytes("Mapping"), dto.compressedMappingByteArray);
 		
 		// adjacent full data
 		if (includeAdjacent)
 		{
-			dto.compressedNorthAdjDataByteArray = putAllBytes(resultSet.getBinaryStream("NorthAdjData"), dto.compressedNorthAdjDataByteArray);
-			dto.compressedSouthAdjDataByteArray = putAllBytes(resultSet.getBinaryStream("SouthAdjData"), dto.compressedSouthAdjDataByteArray);
-			dto.compressedEastAdjDataByteArray = putAllBytes(resultSet.getBinaryStream("EastAdjData"), dto.compressedEastAdjDataByteArray);
-			dto.compressedWestAdjDataByteArray = putAllBytes(resultSet.getBinaryStream("WestAdjData"), dto.compressedWestAdjDataByteArray);
+			dto.compressedNorthAdjDataByteArray = copyBlob(resultSet.getBytes("NorthAdjData"), dto.compressedNorthAdjDataByteArray);
+			dto.compressedSouthAdjDataByteArray = copyBlob(resultSet.getBytes("SouthAdjData"), dto.compressedSouthAdjDataByteArray);
+			dto.compressedEastAdjDataByteArray = copyBlob(resultSet.getBytes("EastAdjData"), dto.compressedEastAdjDataByteArray);
+			dto.compressedWestAdjDataByteArray = copyBlob(resultSet.getBytes("WestAdjData"), dto.compressedWestAdjDataByteArray);
 		}
 		
 		// set individual variables
@@ -185,10 +185,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 		
 		FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateEmptyDataSourceForDecoding();
 		// set pooled arrays
-		dto.compressedDataByteArray = putAllBytes(resultSet.getBinaryStream("AdjData"), dto.compressedDataByteArray);
-		dto.compressedColumnGenStepByteArray = putAllBytes(resultSet.getBinaryStream("ColumnGenerationStep"), dto.compressedColumnGenStepByteArray);
-		dto.compressedWorldCompressionModeByteArray = putAllBytes(resultSet.getBinaryStream("ColumnWorldCompressionMode"), dto.compressedWorldCompressionModeByteArray);
-		dto.compressedMappingByteArray = putAllBytes(resultSet.getBinaryStream("Mapping"), dto.compressedMappingByteArray);
+		dto.compressedDataByteArray = copyBlob(resultSet.getBytes("AdjData"), dto.compressedDataByteArray);
+		dto.compressedColumnGenStepByteArray = copyBlob(resultSet.getBytes("ColumnGenerationStep"), dto.compressedColumnGenStepByteArray);
+		dto.compressedWorldCompressionModeByteArray = copyBlob(resultSet.getBytes("ColumnWorldCompressionMode"), dto.compressedWorldCompressionModeByteArray);
+		dto.compressedMappingByteArray = copyBlob(resultSet.getBytes("Mapping"), dto.compressedMappingByteArray);
 		
 		// set individual variables
 		{
@@ -205,14 +205,22 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 		return dto;
 	}
 	
+	private final java.util.concurrent.atomic.AtomicReferenceArray<String> upsertSqlByFlags =
+			new java.util.concurrent.atomic.AtomicReferenceArray<>(8);
+
 	@Override
 	public PreparedStatement createUpsertStatement(FullDataSourceV2DTO dto) throws SQLException
 	{
+		int flags = (dto.applyToParent != null ? 1 : 0) |
+				(dto.applyToChildren != null ? 2 : 0) | (dto.regenerate != null ? 4 : 0);
+		String upsertSqlTemplate = this.upsertSqlByFlags.get(flags);
+		if (upsertSqlTemplate == null)
+		{
 		// Dynamic string so we can update one, both, or neither
 		// of the applyTo... flags on conflict.
 		// This is necessary to prevent concurrent modifications when
 		// update propagation is run.
-		String upsertSqlTemplate = (
+		upsertSqlTemplate = (
 			"INSERT INTO " + this.getTableName() + " (\n" +
 			"   DetailLevel, PosX, PosZ, \n" +
 			"   MinY, DataChecksum, \n" +
@@ -246,8 +254,11 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 			(dto.regenerate != null ? "   ,Regenerate = excluded.Regenerate \n" : "") +
 			
 			"   ,LastModifiedUnixDateTime = excluded.LastModifiedUnixDateTime \n"
-			// intern should help reduce memory overhead due to this string being dynamic
-		).intern();
+			// cached per repository and flag-presence combination; statements remain per call
+		);
+			if (!this.upsertSqlByFlags.compareAndSet(flags, null, upsertSqlTemplate))
+				upsertSqlTemplate = this.upsertSqlByFlags.get(flags);
+		}
 		
 		
 		PreparedStatement statement = this.createPreparedStatement(upsertSqlTemplate);
@@ -492,10 +503,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 			{
 				while (result != null && result.next())
 				{
-					byte detailLevel = result.getByte("DetailLevel");
+					byte detailLevel = result.getByte(1);
 					byte sectionDetailLevel = (byte) (detailLevel + DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL);
-					int posX = result.getInt("PosX");
-					int posZ = result.getInt("PosZ");
+					int posX = result.getInt(2);
+					int posZ = result.getInt(3);
 					
 					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
 					list.add(pos);
@@ -551,10 +562,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 			{
 				while (result != null && result.next())
 				{
-					byte detailLevel = result.getByte("DetailLevel");
+					byte detailLevel = result.getByte(1);
 					byte sectionDetailLevel = (byte) (detailLevel + DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL);
-					int posX = result.getInt("PosX");
-					int posZ = result.getInt("PosZ");
+					int posX = result.getInt(2);
+					int posZ = result.getInt(3);
 					
 					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
 					list.add(pos);
@@ -611,7 +622,7 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 				try
 				{
 					ByteArrayList byteArrayList = new ByteArrayList();
-					putAllBytes(result.getBinaryStream("ColumnGenerationStep"), byteArrayList);
+					copyBlob(result.getBytes("ColumnGenerationStep"), byteArrayList);
 					try(PhantomArrayListCheckout checkout = FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
 						DhDataInputStream compressedIn = DhDataInputStream.create(byteArrayList, compressionModeEnum, checkout))
 					{
@@ -825,10 +836,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 			{
 				while (result != null && result.next())
 				{
-					byte detailLevel = result.getByte("DetailLevel");
+					byte detailLevel = result.getByte(1);
 					byte sectionDetailLevel = (byte) (detailLevel + DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL);
-					int posX = result.getInt("PosX");
-					int posZ = result.getInt("PosZ");
+					int posX = result.getInt(2);
+					int posZ = result.getInt(3);
 					
 					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
 					list.add(pos);
@@ -916,6 +927,16 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
 	//================//
 	//region
 	
+	// SQLite JDBC getBinaryStream() already calls getBytes() and wraps it.
+	// Copy the materialized BLOB straight into the DTO's owned pooled list.
+	private static ByteArrayList copyBlob(@Nullable byte[] bytes, @Nullable ByteArrayList existing)
+	{
+		ByteArrayList target = existing == null ? new ByteArrayList(bytes == null ? 0 : bytes.length) : existing;
+		target.clear();
+		if (bytes != null && bytes.length != 0) target.addElements(0, bytes, 0, bytes.length);
+		return target;
+	}
+
 	private static final ThreadLocal<byte[]> BLOB_READ_BUFFER = ThreadLocal.withInitial(() -> new byte[8192]);
 
 	private static ByteArrayList putAllBytes(@Nullable InputStream inputStream, @Nullable ByteArrayList existingArrayList) throws IOException

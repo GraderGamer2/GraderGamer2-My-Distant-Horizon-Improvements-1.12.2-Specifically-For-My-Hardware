@@ -41,10 +41,11 @@ import java.io.*;
 public class DhDataOutputStream extends DataOutputStream
 {
 	private static final int MAX_RETAINED_COMPRESS_BYTES = 512 * 1024;
+	private static final byte[] EMPTY_BUFFER = new byte[0];
 	private static final ArrayBlockingQueue<CompressScratch> COMPRESS_CONTEXTS = new ArrayBlockingQueue<>(16);
 	private static final class CompressScratch {
 		final ZstdCompressCtx context = new ZstdCompressCtx();
-		byte[] buffer = new byte[0];
+		byte[] buffer = EMPTY_BUFFER;
 		byte[] destination(int required) {
 			if (required > MAX_RETAINED_COMPRESS_BYTES) return new byte[required];
 			if (buffer.length < required)
@@ -67,7 +68,7 @@ public class DhDataOutputStream extends DataOutputStream
 			if (recycled) return;
 			recycled = true;
 			byte[] returned = this.buf;
-			this.buf = new byte[0];
+			this.buf = EMPTY_BUFFER;
 			this.count = 0;
 			if (returned.length <= MAX_RETAINED_COMPRESS_BYTES) SOURCE_BUFFERS.offer(returned);
 		}
@@ -182,7 +183,8 @@ public class DhDataOutputStream extends DataOutputStream
 				this.outputByteArray.addElements(0, dst, 0, written);
 				success = true;
 			} finally {
-				if (!success || !COMPRESS_CONTEXTS.offer(scratch)) ctx.close();
+				// Do not retain native workspaces from unusually large frames in the bounded pool.
+				if (!success || sourceSize > MAX_RETAINED_COMPRESS_BYTES || !COMPRESS_CONTEXTS.offer(scratch)) ctx.close();
 			}
 		}
 		else

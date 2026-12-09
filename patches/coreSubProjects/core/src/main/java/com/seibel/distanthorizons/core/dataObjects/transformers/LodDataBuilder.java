@@ -29,6 +29,7 @@ import com.seibel.distanthorizons.api.objects.data.DhApiChunk;
 import com.seibel.distanthorizons.api.objects.data.DhApiTerrainDataPoint;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
+import com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
@@ -69,8 +70,8 @@ public class LodDataBuilder
 		int chunkPosX = chunkWrapper.getChunkPos().getX();
 		int chunkPosZ = chunkWrapper.getChunkPos().getZ();
 		
-		int sectionPosX = getXOrZSectionPosFromChunkPos(chunkWrapper.getChunkPos().getX());
-		int sectionPosZ = getXOrZSectionPosFromChunkPos(chunkWrapper.getChunkPos().getZ());
+		int sectionPosX = getXOrZSectionPosFromChunkPos(chunkPosX);
+		int sectionPosZ = getXOrZSectionPosFromChunkPos(chunkPosZ);
 		long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, sectionPosX, sectionPosZ);
 		
 		FullDataSourceV2 dataSource = FullDataSourceV2.createEmpty(pos);
@@ -102,8 +103,8 @@ public class LodDataBuilder
 		// Original: Math.floorMod(x, 4) - Handles negative numbers, gives non-negative result in range [0,3]
 		// Bitwise: x & (4-1) - Also gives non-negative result in range [0,3]
 		// Example: -5 & 3 = 3, which equals Math.floorMod(-5, 4) = 3
-		int chunkOffsetX = chunkWrapper.getChunkPos().getX() & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
-		int chunkOffsetZ = chunkWrapper.getChunkPos().getZ() & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
+		int chunkOffsetX = chunkPosX & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
+		int chunkOffsetZ = chunkPosZ & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
 		
 		// Convert from chunk coordinates to block coordinates
 		chunkOffsetX *= LodUtil.CHUNK_WIDTH;
@@ -129,6 +130,7 @@ public class LodDataBuilder
 			int exclusiveMaxBuildHeight = chunkWrapper.getExclusiveMaxBuildHeight();
 			int inclusiveMinBuildHeight = chunkWrapper.getInclusiveMinBuildHeight();
 			int dataCapacity = chunkWrapper.getHeight() / 4;
+			FullDataPointIdMap.ImportLookup palette = new FullDataPointIdMap.ImportLookup(dataSource.mapping);
 			
 			for (int relBlockX = 0; relBlockX < LodUtil.CHUNK_WIDTH; relBlockX++)
 			{
@@ -152,7 +154,7 @@ public class LodDataBuilder
 					int lastY = exclusiveMaxBuildHeight;
 					IBiomeWrapper currentBiome = chunkWrapper.getBiome(relBlockX, lastY, relBlockZ);
 					IBlockStateWrapper currentBlockState = AIR;
-					int mappedId = dataSource.mapping.addIfNotPresentAndGetId(currentBiome, currentBlockState);
+					int mappedId = palette.resolve(currentBiome, currentBlockState);
 					
 					// Determine lighting (we are at the height limit. There are no torches here, and sky is not obscured.)
 					byte blockLight = LodUtil.MIN_MC_LIGHT;
@@ -236,7 +238,7 @@ public class LodDataBuilder
 							currentBiome = newBiome;
 							currentBlockState = newBlockState;
 							
-							mappedId = dataSource.mapping.addIfNotPresentAndGetId(currentBiome, currentBlockState);
+							mappedId = palette.resolve(currentBiome, currentBlockState);
 							blockLight = newBlockLight;
 							skyLight = newSkyLight;
 							lastY = y;

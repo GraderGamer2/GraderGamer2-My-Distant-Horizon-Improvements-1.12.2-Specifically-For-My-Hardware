@@ -83,6 +83,32 @@ public class FullDataPointIdMap
 	//region
 	
 	public FullDataPointIdMap(long pos) { this.pos = pos; }
+
+	/** Scoped to one exclusive, append-only terrain import; never retained across map clears.
+	 * Identity-only hits; equal but distinct wrappers take the existing full lookup path. */
+	public static final class ImportLookup
+	{
+		private final FullDataPointIdMap mapping;
+		private final IBiomeWrapper[] biomes = new IBiomeWrapper[64];
+		private final IBlockStateWrapper[] blocks = new IBlockStateWrapper[64];
+		private final int[] ids = new int[64];
+
+		public ImportLookup(FullDataPointIdMap mapping) { this.mapping = mapping; }
+
+		public int resolve(IBiomeWrapper biome, IBlockStateWrapper block)
+		{
+			if (biome == null || block == null)
+				return this.mapping.addIfNotPresentAndGetId(biome, block);
+			int slot = (System.identityHashCode(biome) * 31 + System.identityHashCode(block)) & 63;
+			if (this.biomes[slot] == biome && this.blocks[slot] == block)
+				return this.ids[slot];
+			int id = this.mapping.addIfNotPresentAndGetId(biome, block);
+			this.ids[slot] = id;
+			this.biomes[slot] = biome;
+			this.blocks[slot] = block;
+			return id;
+		}
+	}
 	
 	//endregion
 	

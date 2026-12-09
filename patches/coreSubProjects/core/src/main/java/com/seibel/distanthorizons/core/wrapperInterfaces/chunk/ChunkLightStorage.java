@@ -173,11 +173,7 @@ public class ChunkLightStorage
 				LightSection section = this.lightSections[i];
 				if (section != null)
 				{
-					section.constantValue = LodUtil.MIN_MC_LIGHT;
-					if (section.data != null)
-					{
-						Arrays.fill(section.data, 0L);
-					}
+					section.resetToDark();
 				}
 			}
 		}
@@ -210,6 +206,24 @@ public class ChunkLightStorage
 			this.counts[initialValue] = 16 * 16 * 16;
 		}
 		
+		private void resetToDark()
+		{
+			if (!this.concurrencyCheckLock.tryLock())
+				throw new ConcurrentModificationException("Concurrent chunk light reset");
+			try
+			{
+				this.constantValue = LodUtil.MIN_MC_LIGHT;
+				Arrays.fill(this.counts, (short) 0);
+				this.counts[LodUtil.MIN_MC_LIGHT] = 4096;
+				if (this.data != null)
+				{
+					DataRecycler.reclaim(this.data);
+					this.data = null;
+				}
+			}
+			finally { this.concurrencyCheckLock.unlock(); }
+		}
+
 		public int get(int x, int y, int z)
 		{
 			if (!this.concurrencyCheckLock.tryLock())
