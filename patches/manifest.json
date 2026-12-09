@@ -17,5 +17,8 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java": "56b7fab5fb9f8f89c0651157b9ce19d5b1995c3f",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java": "a5839f9d36eaf14ce26da9d659865837cd71ef83",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java": "c66b92efc17af031f2b8aa6b1571af19b0d83841",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java": "8b44e10afdfb0f3df4cf591964fafc3259b8cbde"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java": "8b44e10afdfb0f3df4cf591964fafc3259b8cbde",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java": "594c70c8789f9130c347429464a6a4fc9ddf1426",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java": "c38be6f25a07e6f93c02ed518d154f8d8d7e5e08",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java": "aaff321c5a3ffb35e21b723ef894329adf1b8324"
 }

@@ -57,3 +57,5 @@ The A8 build passed all CI jobs. The separate original-native fallback publishin
 ## A9 — restore upstream scheduling and retain safe-path optimizations
 
 A8's cold-world logs raised a potential generation regression despite queue microbenchmarks. A9 removes eight scheduling/timing overlays, protects ten upstream classes with source and compiled bytecode gates, retains 19 Java patches, the native Zen 3 profiles and the single English-only Linux release. [A9 regression response and A/B protocol](docs/CANDIDATE-A9.md). In-game performance is not yet validated.
+
+A9 updater cleanup: removed executable self-update and release-fetch implementations, including GitLab constructor requests and Modrinth changelog fetching. Compatibility-only facades remain, updater settings are hidden and default off. Native, scheduler and packaging gates remain unchanged; 11 Java regression tests. Multiplayer and general-purpose networking are retained.

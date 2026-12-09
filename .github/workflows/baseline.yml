@@ -120,7 +120,7 @@ jobs:
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
           assert len(reports)==1, "A9 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=10 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=11 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate

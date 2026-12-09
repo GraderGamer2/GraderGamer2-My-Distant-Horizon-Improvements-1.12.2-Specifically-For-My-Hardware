@@ -153,4 +153,27 @@ public class GG2CandidateTest {
  @Test public void powerOfTwoQuadBoundaryMatchesFloorDivision() {
    for(int width:new int[]{16,2048})for(int x=Short.MIN_VALUE;x<=Short.MAX_VALUE;x++)Assert.assertEquals(Math.floorDiv(x,width),x>>Integer.numberOfTrailingZeros(width));
  }
+
+ @Test public void updaterFacadesAreOfflineAndDoNotTouchFiles() throws Exception {
+   java.nio.file.Path file=java.nio.file.Files.createTempFile("gg2-updater-test",".jar");
+   byte[] original={1,2,3,4};
+   try {
+     java.nio.file.Files.write(file,original);
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.updater.SelfUpdater.onStart());
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.updater.SelfUpdater.updateMod());
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.updater.SelfUpdater.updateMod("1.12.2",file.toFile()));
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.updater.SelfUpdater.updateStableMod("1.12.2",file.toFile()));
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.updater.SelfUpdater.updateNightlyMod("1.12.2",file.toFile()));
+     com.seibel.distanthorizons.core.jar.updater.SelfUpdater.newFileLocation=file.toFile();
+     com.seibel.distanthorizons.core.jar.updater.SelfUpdater.deleteOldJarOnJvmShutdown=true;
+     com.seibel.distanthorizons.core.jar.updater.SelfUpdater.onClose();
+     Assert.assertArrayEquals(original,java.nio.file.Files.readAllBytes(file));
+     Assert.assertFalse(com.seibel.distanthorizons.core.jar.installer.ModrinthGetter.init());
+     Assert.assertNull(com.seibel.distanthorizons.core.jar.installer.ModrinthGetter.getLatestDownloadForVersion("1.12.2"));
+     com.seibel.distanthorizons.core.jar.installer.GitlabGetter g=new com.seibel.distanthorizons.core.jar.installer.GitlabGetter();
+     Assert.assertTrue(g.projectPipelines.isEmpty());
+     Assert.assertTrue(g.getDownloads(1).isEmpty());
+     Assert.assertNull(com.seibel.distanthorizons.core.jar.installer.GitlabGetter.getLatestForVersion("1.12.2"));
+   } finally { java.nio.file.Files.deleteIfExists(file); }
+ }
 }

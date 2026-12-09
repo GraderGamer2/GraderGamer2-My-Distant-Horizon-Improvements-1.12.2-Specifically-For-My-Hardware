@@ -23,3 +23,6 @@ Clean reference fingerprints; 10 remaining targeted Java tests; 2 packaging test
 
 ## A/B acceptance
 Fresh worlds with identical seed, spawn, settings, JVM options and duration; enable generation progress including chunks/sec and DH F3 pool counters, keep player stationary and record at 30/60/120 seconds. Repeat runs, alternate order. Compare actual chunks/sec, LOD coverage, server tick delay and frame times; do not compare incidental warnings as throughput. Keep original JVM flags identical, do not add optional profile for one side only. If still slower, isolate remaining patches and native optimization before adding further changes.
+
+## Updater cleanup follow-up
+Replaced SelfUpdater, ModrinthGetter and GitlabGetter with offline compatibility facades (no private download/update implementation, remote metadata/changelog calls or file deletion). Hide updater category and entries via ONLY_IN_API, default checks off. Old TOML keys may remain as inert legacy settings. Keep common GUI classes for linkage compatibility, WebDownloader and unrelated networking intact. Added a regression test checking update return values, empty offline metadata and preservation of a temporary JAR. 22 overlays now, including three additional cleanup-only classes, 11 Java tests. No performance claim for removing dormant code.
