@@ -143,21 +143,28 @@ jobs:
 
   gcc16:
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: gcc-cache
         with:
           path: ~/gg2-gcc-16.2.0
-          key: gcc-16.2.0-bootstrap-lto-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh', 'profiles/gcc16-bootstrap-cflags.txt') }}
+          key: gcc-16.2.0-single-stage-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
       - name: Install compiler prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev libisl-dev zlib1g-dev flex bison texinfo xz-utils zstd
-      - name: Bootstrap and verify pinned GCC 16.2.0
+      - name: Build once and verify pinned GCC 16.2.0
         run: bash scripts/install-gcc16.sh "$HOME/gg2-gcc-16.2.0"
+      - name: Save validated compiler immediately
+        if: steps.gcc-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/gg2-gcc-16.2.0
+          key: ${{ steps.gcc-cache.outputs.cache-primary-key }}
       - name: Archive shared compiler
         run: tar -I 'zstd -3 -T0' -cf gcc16.tar.zst -C "$HOME" gg2-gcc-16.2.0
       - uses: actions/upload-artifact@v4
@@ -202,7 +209,7 @@ jobs:
             grep -qw "$flag" /proc/cpuinfo || { echo "Runner lacks compiler host CPU feature $flag"; exit 1; }
           done
           test "$("$HOME/gg2-gcc-16.2.0/bin/gcc" -dumpfullversion)" = 16.2.0
-          test "$(cat "$HOME/gg2-gcc-16.2.0/share/gg2-provenance/bootstrap-profile.sha256")" = "$(sha256sum profiles/gcc16-bootstrap-cflags.txt | cut -d' ' -f1)"
+          test "$(cat "$HOME/gg2-gcc-16.2.0/share/gg2-provenance/release-host-profile.sha256")" = "$(sha256sum profiles/gcc16-release-host-cflags.txt | cut -d' ' -f1)"
       - name: Build relocated native library with GCC 16.2.0
         run: CC="$HOME/gg2-gcc-16.2.0/bin/gcc" bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
       - uses: actions/upload-artifact@v4
@@ -250,7 +257,7 @@ jobs:
           cp zstd/effective-optimizers.txt zen3/zstd-effective-optimizers.txt
           cp zstd/effective-target.txt zen3/zstd-effective-target.txt
           cp profiles/zen3-native-{cflags,ldflags}.txt zen3/
-          cp profiles/gcc16-bootstrap-cflags.txt zen3/
+          cp profiles/gcc16-release-host-cflags.txt zen3/
           cp sqlite/provenance.txt zen3/sqlite-provenance.txt
           cp sqlite/effective-optimizers.txt zen3/sqlite-effective-optimizers.txt
           cp sqlite/effective-target.txt zen3/sqlite-effective-target.txt
@@ -286,5 +293,5 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" zen3/* --clobber
           else
-            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A13 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 self-bootstrapped GCC 16.2.0-optimized Zstd and SQLite. Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A13 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC 16.2.0-optimized Zstd and SQLite (validated single-stage compiler; experimental self-bootstrap not used). Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
           fi
