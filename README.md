@@ -35,3 +35,7 @@ A4 Java compilation, seven tests and both relocated native builds passed; packag
 ## A6 — fastutil compatibility and expanded compiler tuning
 
 A5 compiled but packedTerrainRoundTrip failed. A6 handles the fastutil 8.2.1 lazy default-empty backing array before size() in all four primitive ListUtil overloads and retains the original test. Both native libraries use shared expanded GCC profiles (33 compiler switches and 3 linker switches), with compiler probe, actual optimizer/target flag reports and ABI/runtime gates. Expanded optional Java 25 C2 profile is separately validated. [A6 notes](docs/CANDIDATE-A6.md).
+
+## A7 — lean English-only Linux releases
+
+Both installable Linux release variants retain only American English (`en_us.lang` and `en_us.json` if present), strip unsupported native platforms, remove inactive Blaze shader assets only when the Forge112 renderer stub is confirmed, remove SQL documentation (not SQL scripts), and remove directory entries emptied by stripping. All retained entries are byte-verified. License notices, GL shaders, textures, metadata, classes and database scripts remain. A6 compiler profiles and Java changes unchanged. [A7 notes](docs/CANDIDATE-A7.md).
