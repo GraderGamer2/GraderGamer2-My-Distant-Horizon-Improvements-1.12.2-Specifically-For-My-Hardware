@@ -280,8 +280,9 @@ public class FullDataPointIdMap
 		// only used when debugging
 		HashMap<String, BlockBiomeWrapperPair> dataPointEntryBySerialization = RUN_SERIALIZATION_DUPLICATE_VALIDATION ? new HashMap<>() : null;
 		
-		try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutCharArrays(3))
+		try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutCharArrays(1))
 		{
+			byte[] utfScratch = new byte[256];
 			for (int i = 0; i < entityCount; i++)
 			{
 				// necessary to prevent issues with deserializing objects after the level has been closed
@@ -293,21 +294,17 @@ public class FullDataPointIdMap
 				int length = inputStream.readUnsignedShort();
 				
 				CharArrayList fullCharList = checkout.getCharArray(0, length);
-				CharArrayList biomeCharList = checkout.getCharArray(1, length);
-				CharArrayList blockCharList = checkout.getCharArray(2, length);
-				
-				// parse the full UTF string
-				char[] fullChars = fullCharList.elements();
-				for (int stringIndex = 0; stringIndex < length; stringIndex++)
-				{
-					fullChars[stringIndex] = (char) inputStream.readUnsignedByte();
-				}
-				splitCharArray(fullCharList, biomeCharList, blockCharList);
-				
-				String biomeString = StringPool.INSTANCE.getPooledString(biomeCharList);
+				if (utfScratch.length < length)
+					utfScratch = new byte[Math.min(65535, Math.max(length, utfScratch.length * 2))];
+				// Preserve upstream unsigned-byte-to-char semantics and exact input length.
+				inputStream.readFully(utfScratch, 0, length);
+				widenMappingBytes(utfScratch, fullCharList.elements(), length);
+				int separatorStart = findSeparatorStart(fullCharList);
+				int blockStart = Math.min(length, separatorStart + BLOCK_STATE_SEPARATOR_STRING.length());
+				String biomeString = StringPool.INSTANCE.getPooledString(fullCharList, 0, separatorStart);
 				IBiomeWrapper biome = WRAPPER_FACTORY.deserializeBiomeWrapperOrGetDefault(biomeString, levelWrapper);
 				
-				String blockStateString = StringPool.INSTANCE.getPooledString(blockCharList);
+				String blockStateString = StringPool.INSTANCE.getPooledString(fullCharList, blockStart, length - blockStart);
 				IBlockStateWrapper blockState = WRAPPER_FACTORY.deserializeBlockStateWrapperOrGetDefault(blockStateString, levelWrapper);
 				
 				BlockBiomeWrapperPair newPair = BlockBiomeWrapperPair.get(blockState, biome);
@@ -336,14 +333,13 @@ public class FullDataPointIdMap
 			LodUtil.assertNotReach("ID maps failed to deserialize for pos: ["+ DhSectionPos.toString(pos)+"], incorrect entity count. Expected count ["+entityCount+"], actual count ["+map.size()+"]");
 		}
 	}
-	/**
-	 * Splits up the given input {@link CharArrayList} into the
-	 * necessary biome and blockstate lists based on the location of
-	 * {@link FullDataPointIdMap#BLOCK_STATE_SEPARATOR_STRING}
-	 */
-	private static void splitCharArray(
-		CharArrayList input,
-		CharArrayList biomeString, CharArrayList blockString) throws DataCorruptedException
+	private static void widenMappingBytes(byte[] input, char[] output, int length)
+	{
+		for (int i = 0; i < length; i++) output[i] = (char) (input[i] & 255);
+	}
+
+	/** Find the separator using the original matching rules. */
+	private static int findSeparatorStart(CharArrayList input) throws DataCorruptedException
 	{
 		boolean separatorFound = false;
 		
@@ -381,19 +377,7 @@ public class FullDataPointIdMap
 			throw new DataCorruptedException("Failed to deserialize BiomeBlockStateEntry ["+input.toString()+"], unable to find separator.");
 		}
 		
-		biomeString.clear();
-		for (int i = 0; i < foundStartIndex; i++)
-		{
-			biomeString.push(input.getChar(i));
-		}
-		
-		blockString.clear();
-		for (int i = foundStartIndex + FullDataPointIdMap.BLOCK_STATE_SEPARATOR_STRING.length();
-			i < input.size();
-			i++)
-		{
-			blockString.push(input.getChar(i));
-		}
+		return foundStartIndex;
 	}
 	
 	//endregion

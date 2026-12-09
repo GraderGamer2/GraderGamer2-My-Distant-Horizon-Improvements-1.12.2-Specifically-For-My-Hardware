@@ -821,9 +821,10 @@ public class DhLightingEngine
 		{
 			for (int i = 0; i < this.lightPositionsByLightLevel.length; i++)
 			{
-				// When tested with a normal 1.20 world James saw a maximum of 36,709 block and 2,355 sky lights,
-				// so 40,000 should be a good starting point that can contain most lighting tasks.
-				this.lightPositionsByLightLevel[i] = new IntArrayList(40_000 * INTS_PER_LIGHT_POS);
+				// Grow on demand instead of reserving 120,000 ints for every light level.
+				// Reused stacks retain their high-water capacity.
+				int initialPositions = i == LodUtil.MAX_MC_LIGHT ? 8192 : 2048;
+				this.lightPositionsByLightLevel[i] = new IntArrayList(initialPositions * INTS_PER_LIGHT_POS);
 				this.indexByLightLevel[i] = -1;
 			}
 		}
@@ -841,12 +842,15 @@ public class DhLightingEngine
 				// prevent multiple threads modifying the cache at once
 				cacheLock.lock();
 				
-				return lightArrayCache.isEmpty() ? new StableLightPosStack() : lightArrayCache.remove();
+				StableLightPosStack cached = lightArrayCache.poll();
+				if (cached != null) return cached;
 			}
 			finally
 			{
 				cacheLock.unlock();
 			}
+			// Allocation must not block other workers borrowing or returning scratch.
+			return new StableLightPosStack();
 		}
 		
 		private static void returnStableLightPosArray(StableLightPosStack stableArray)
@@ -884,9 +888,10 @@ public class DhLightingEngine
 			int subIndex = this.indexByLightLevel[lightLevel] * INTS_PER_LIGHT_POS;
 			if (subIndex < lightPositions.size())
 			{
-				lightPositions.set(subIndex, blockX);
-				lightPositions.set(subIndex + 1, blockY);
-				lightPositions.set(subIndex + 2, blockZ);
+				int[] positions = lightPositions.elements();
+				positions[subIndex] = blockX;
+				positions[subIndex + 1] = blockY;
+				positions[subIndex + 2] = blockZ;
 			}
 			else
 			{

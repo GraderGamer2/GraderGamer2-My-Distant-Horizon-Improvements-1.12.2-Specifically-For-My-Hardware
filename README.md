@@ -67,3 +67,7 @@ The owner reports visibly faster initial terrain/LOD generation than A8 on Decem
 ## A10 — hot-path batch
 
 Seven further core optimizations, 29 overlays total, with the A9 scheduler parity gate and rollback reference retained. [A10 changes, tests and deferred risks](docs/CANDIDATE-A10.md). Single Zen 3 US-English Linux release; actual gameplay improvement unverified.
+
+## A11 — lighting scratch and terrain data hot paths
+
+A10 passed CI and the owner reported faster initial LOD loading. A11 keeps A9/A10 releases and scheduler parity, and batches reduced lighting scratch preallocation, direct packed-column operations, fused light averaging, and mapping deserialization without changing the format. [A11 notes](docs/CANDIDATE-A11.md). Actual gameplay improvement remains unverified.

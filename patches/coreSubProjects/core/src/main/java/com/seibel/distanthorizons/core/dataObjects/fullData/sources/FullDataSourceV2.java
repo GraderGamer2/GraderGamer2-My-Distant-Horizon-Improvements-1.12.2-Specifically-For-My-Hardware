@@ -537,17 +537,7 @@ public class FullDataSourceV2
 					// we'll have to compare each datapoint.
 					// Doing a hash check has too high a chance of showing
 					// different data as the same.
-					LongArrayList oldDataList = this.dataPoints[recipientIndex];
-					for (int i = 0; i < oldDataList.size(); i++)
-					{
-						long oldDatapoint = oldDataList.getLong(i);
-						long newDatapoint = inputDataArray.getLong(i);
-						if (oldDatapoint != newDatapoint)
-						{
-							dataChanged = true;
-							break;
-						}
-					}
+					dataChanged = !samePackedColumns(this.dataPoints[recipientIndex], inputDataArray);
 				}
 				
 				// copy over the new data, this is necessary to prevent remapping issues
@@ -636,17 +626,7 @@ public class FullDataSourceV2
 					// we'll have to compare each datapoint.
 					// Doing a hash check has too high a chance of showing
 					// different data as the same.
-					LongArrayList oldDataList = this.dataPoints[recipientIndex];
-					for (int i = 0; i < oldDataList.size(); i++)
-					{
-						long oldDatapoint = oldDataList.getLong(i);
-						long newDatapoint = mergedInputDataArray.getLong(i);
-						if (oldDatapoint != newDatapoint)
-						{
-							dataChanged = true;
-							break;
-						}
-					}
+					dataChanged = !samePackedColumns(this.dataPoints[recipientIndex], mergedInputDataArray);
 				}
 				
 				this.dataPoints[recipientIndex] = mergedInputDataArray;
@@ -720,8 +700,9 @@ public class FullDataSourceV2
 		result.clear();
 		for (LongArrayList column : columns) {
 			if (column == null) continue;
+			long[] values = column.elements();
 			for (int i = 0, n = column.size(); i < n; i++) {
-				long value = column.getLong(i);
+				long value = values[i];
 				int bottom = FullDataPointUtil.getBottomY(value);
 				boundaries.set(bottom);
 				boundaries.set(bottom + FullDataPointUtil.getHeight(value));
@@ -864,8 +845,9 @@ public class FullDataSourceV2
 			// Otherwise light from an outvoted block (ie: surface water) can bleed
 			// into the merged datapoint (ie: sand under the water),
 			// causing incorrect bright spots.
-			byte blockLight = (byte) determineAverageValueInColumnSliceWithId(mergeBlockLights, mergeIds, id);
-			byte skyLight = (byte) determineAverageValueInColumnSliceWithId(mergeSkyLights, mergeIds, id);
+			int packedLights = averageLightsForWinningId(mergeBlockLights, mergeSkyLights, mergeIds, id);
+			byte blockLight = (byte) (packedLights >>> 8);
+			byte skyLight = (byte) packedLights;
 			
 			
 			// Check if we need to start a new datapoint
@@ -936,10 +918,18 @@ public class FullDataSourceV2
 	private void remapDataColumn(int dataPointIndex, int[] remappedIds)
 	{
 		LongArrayList dataColumn = this.dataPoints[dataPointIndex];
-		for (int i = 0; i < dataColumn.size(); i++)
-		{
-			dataColumn.set(i, FullDataPointUtil.remap(remappedIds, dataColumn.getLong(i)));
-		}
+		long[] values = dataColumn.elements();
+		for (int i = 0, n = dataColumn.size(); i < n; i++)
+			values[i] = FullDataPointUtil.remap(remappedIds, values[i]);
+	}
+	private static boolean samePackedColumns(LongArrayList a, LongArrayList b)
+	{
+		int n = a.size();
+		if (n != b.size()) return false;
+		long[] av = a.elements(), bv = b.elements();
+		for (int i = 0; i < n; i++)
+			if (av[i] != bv[i]) return false;
+		return true;
 	}
 	/** @param mapping can be included to ignore air ID's, otherwise all 4 values are treated equally */
 	private static int determineMostCommonValueInColumnSlice(int[] sliceArray, @Nullable FullDataPointIdMap mapping)
@@ -1015,6 +1005,27 @@ public class FullDataSourceV2
 	 * as a light value, which would have a much brighter value than
 	 * the underwater blocks, causing a bright spot.
 	 */
+	private static int averageLightsForWinningId(int[] blockLights, int[] skyLights, int[] ids, int winningId)
+	{
+		if (RUN_UPDATE_DEV_VALIDATION)
+		{
+			LodUtil.assertTrue(blockLights.length == 4 && skyLights.length == 4 && ids.length == 4, "Column Slice should only contain 4 values.");
+		}
+		int blockSum = 0, skySum = 0, count = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			if (ids[i] == winningId)
+			{
+				blockSum += blockLights[i];
+				skySum += skyLights[i];
+				count++;
+			}
+		}
+		if (count == 0)
+			return (determineAverageValueInColumnSlice(blockLights) << 8) | (determineAverageValueInColumnSlice(skyLights) & 255);
+		return ((blockSum / count) << 8) | ((skySum / count) & 255);
+	}
+
 	private static int determineAverageValueInColumnSliceWithId(int[] sliceArray, int[] mergeIds, int winningId)
 	{
 		if (RUN_UPDATE_DEV_VALIDATION)

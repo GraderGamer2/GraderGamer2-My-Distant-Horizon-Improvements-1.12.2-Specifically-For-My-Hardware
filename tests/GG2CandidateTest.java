@@ -211,4 +211,52 @@ public class GG2CandidateTest {
      Assert.assertArrayEquals(new long[]{99,1,2,0,3,4,0,99},to.toLongArray());
    }
  }
+
+ @Test public void lightingStackGrowsAndReusesWithoutChangingLifo() throws Exception {
+   Class<?> c=Class.forName("com.seibel.distanthorizons.core.generation.DhLightingEngine$StableLightPosStack");
+   Class<?> posClass=Class.forName("com.seibel.distanthorizons.core.generation.DhLightingEngine$LightPos");
+   java.lang.reflect.Constructor<?> ctor=c.getDeclaredConstructor();ctor.setAccessible(true);
+   Object stack=ctor.newInstance();
+   java.lang.reflect.Constructor<?> posCtor=posClass.getDeclaredConstructor(int.class,int.class,int.class,int.class);posCtor.setAccessible(true);
+   Object pos=posCtor.newInstance(0,0,0,0);
+   java.lang.reflect.Method push=c.getDeclaredMethod("push",int.class,int.class,int.class,int.class),pop=c.getDeclaredMethod("popMutate",posClass,int.class),empty=c.getDeclaredMethod("isLightLevelEmpty",int.class);
+   push.setAccessible(true);pop.setAccessible(true);empty.setAccessible(true);
+   com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable actual=(com.seibel.distanthorizons.core.pos.blockPos.DhBlockPosMutable)pos;
+   for(int pass=0;pass<2;pass++)for(int level:new int[]{1,15}){
+     for(int i=0;i<10000;i++)push.invoke(stack,i,-i,i+17,level);
+     for(int i=9999;i>=0;i--){pop.invoke(stack,pos,level);Assert.assertEquals(i,actual.getX());Assert.assertEquals(-i,actual.getY());Assert.assertEquals(i+17,actual.getZ());}
+     Assert.assertEquals(Boolean.TRUE,empty.invoke(stack,level));
+   }
+ }
+ @Test public void fusedLightAveragesMatchPreviousImplementation() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.class;
+   java.lang.reflect.Method old=c.getDeclaredMethod("determineAverageValueInColumnSliceWithId",int[].class,int[].class,int.class),fresh=c.getDeclaredMethod("averageLightsForWinningId",int[].class,int[].class,int[].class,int.class);
+   old.setAccessible(true);fresh.setAccessible(true);Random rng=new Random(409);
+   for(int i=0;i<10000;i++){
+     int[] b=new int[4],s=new int[4],ids=new int[4];for(int j=0;j<4;j++){b[j]=rng.nextInt(16);s[j]=rng.nextInt(16);ids[j]=rng.nextInt(4);}
+     int id=rng.nextInt(5),expectedB=(Integer)old.invoke(null,b,ids,id),expectedS=(Integer)old.invoke(null,s,ids,id),actual=(Integer)fresh.invoke(null,b,s,ids,id);
+     Assert.assertEquals(expectedB,actual>>>8);Assert.assertEquals(expectedS,actual&255);
+   }
+ }
+ @Test public void packedColumnComparisonIgnoresUnusedCapacity() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.class;
+   Class<?> list=it.unimi.dsi.fastutil.longs.LongArrayList.class;
+   java.lang.reflect.Method m=c.getDeclaredMethod("samePackedColumns",list,list);m.setAccessible(true);
+   it.unimi.dsi.fastutil.longs.LongArrayList a=new it.unimi.dsi.fastutil.longs.LongArrayList(new long[]{1,2,3}),b=new it.unimi.dsi.fastutil.longs.LongArrayList(new long[]{1,2,3});
+   b.ensureCapacity(128);b.elements()[99]=123;
+   Assert.assertEquals(Boolean.TRUE,m.invoke(null,a,b));b.set(1,8);Assert.assertEquals(Boolean.FALSE,m.invoke(null,a,b));b.clear();Assert.assertEquals(Boolean.FALSE,m.invoke(null,a,b));
+ }
+ @Test public void mappingBytesAndSeparatorPreserveOriginalFormat() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.class;
+   java.lang.reflect.Method widen=c.getDeclaredMethod("widenMappingBytes",byte[].class,char[].class,int.class),find=c.getDeclaredMethod("findSeparatorStart",it.unimi.dsi.fastutil.chars.CharArrayList.class);
+   widen.setAccessible(true);find.setAccessible(true);
+   byte[] raw=new byte[256];char[] chars=new char[260];for(int i=0;i<256;i++)raw[i]=(byte)i;
+   chars[256]='Q';widen.invoke(null,raw,chars,256);for(int i=0;i<256;i++)Assert.assertEquals(i,chars[i]);Assert.assertEquals('Q',chars[256]);
+   String biome="minecraft:plains",block="minecraft:stone",serial=biome+"_DH-BSW_"+block;
+   it.unimi.dsi.fastutil.chars.CharArrayList data=new it.unimi.dsi.fastutil.chars.CharArrayList(serial.toCharArray());
+   int sep=(Integer)find.invoke(null,data);Assert.assertEquals(biome.length(),sep);
+   com.seibel.distanthorizons.core.util.objects.pooling.StringPool pool=com.seibel.distanthorizons.core.util.objects.pooling.StringPool.INSTANCE;
+   Assert.assertEquals(biome,pool.getPooledString(data,0,sep));
+   Assert.assertEquals(block,pool.getPooledString(data,sep+8,block.length()));
+ }
 }

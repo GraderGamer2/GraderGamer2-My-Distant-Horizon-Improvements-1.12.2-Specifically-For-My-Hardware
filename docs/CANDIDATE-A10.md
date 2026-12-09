@@ -21,3 +21,7 @@ Run 48243147680 compiled successfully, passed all 15 Java regression tests, prot
 ## Second CI fix — pinned mirror fallback and cache
 
 Run 48244525155 failed before SQLite compilation because the original dependency fetch also received HTTP 429. Use `scripts/fetch-slf4j.sh`: exact version 1.7.36, SHA-256 `d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0` (cross-checked against FreeBSD ports and published dependency-check reports), cached locally and across CI runs, Google Maven Central mirror / Forge Maven / repo1 / canonical Central fallback, bounded retries and timeouts, reject any mismatched bytes. Integration independently verifies the pinned digest as well as the artifact-transfer checksum. No release if all mirrors fail or tests fail. The mirrors are fallback endpoints; availability is not guaranteed. No runtime, compiler or packaging changes. A9 remains the fallback.
+
+## Owner gameplay follow-up
+
+A10 release `3.4.1-A10-zen3-2f4977b`, SHA-256 `17506c83862ca981eba12a52296a96aab660b07d7175b3df7c4f535169efedcd`, passed workflow 48245085364. Owner reported visibly faster LOD loading on December 9, 2026. Prior log analysis found first cascading generation warnings at 8s versus 11s A9 and 60s A8; farthest warning-associated chunk after 90s was 75 chunks versus 32 A9. These are incidental warnings, not throughput or completed LOD counts; different spawn and uncontrolled runs preclude quantified speedup. A10 is the next comparison reference; preserve A9 as original fallback and A10 as newer rollback.
