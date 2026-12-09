@@ -1,0 +1,2 @@
+# Unified patches retain exact upstream context, including trailing whitespace.
+patches/*.patch -whitespace

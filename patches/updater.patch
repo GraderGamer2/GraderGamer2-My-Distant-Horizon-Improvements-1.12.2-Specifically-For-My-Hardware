@@ -1,0 +1,942 @@
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java
+index aaff321c5a3ffb35e21b723ef894329adf1b8324..5997ae05f57b7652bd71fca5a70b8d69ec59c59d 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java
+@@ -115,7 +115,7 @@ public class Config
+ 			public static ConfigCategory server = new ConfigCategory.Builder().set(Server.class).setDestination("server").build();
+ 			public static ConfigCategory lodBuilding = new ConfigCategory.Builder().set(Common.LodBuilding.class).setDestination("common.lodBuilding").build();
+ 			public static ConfigCategory multiThreading = new ConfigCategory.Builder().set(Common.MultiThreading.class).setDestination("common.multiThreading").build();
+-			public static ConfigCategory autoUpdater = new ConfigCategory.Builder().set(AutoUpdater.class).build();
++			public static ConfigCategory autoUpdater = new ConfigCategory.Builder().set(AutoUpdater.class).setAppearance(EConfigEntryAppearance.ONLY_IN_API).build();
+ 			
+ 			public static ConfigCategory logging = new ConfigCategory.Builder().set(Common.Logging.class).setDestination("common.logging").build();
+ 			public static ConfigCategory debugging = new ConfigCategory.Builder().set(Debugging.class).build();
+@@ -1034,7 +1034,8 @@ public class Config
+ 				public static ConfigUIComment autoUpdaterHeader = new ConfigUIComment.Builder().setParentConfigClass(AutoUpdater.class).build();
+ 				
+ 				public static ConfigEntry<Boolean> enableAutoUpdater = new ConfigEntry.Builder<Boolean>()
+-					.set(!isRunningInDevEnvironment())
++					.set(false)
++					.setAppearance(EConfigEntryAppearance.ONLY_IN_API)
+ 					.comment(""
+ 						+ "Automatically check for updates on game launch? \n"
+ 						+ "")
+@@ -1042,6 +1043,7 @@ public class Config
+ 				
+ 				public static ConfigEntry<Boolean> enableSilentUpdates = new ConfigEntry.Builder<Boolean>()
+ 					.set(false)
++					.setAppearance(EConfigEntryAppearance.ONLY_IN_API)
+ 					.comment(""
+ 						+ "Should Distant Horizons silently, automatically download and install new versions? \n"
+ 						+ "This setting is force disabled on dedicated servers for stability reasons. \n"
+@@ -1050,6 +1052,7 @@ public class Config
+ 				
+ 				public static ConfigEntry<EDhApiUpdateBranch> updateBranch = new ConfigEntry.Builder<EDhApiUpdateBranch>()
+ 					.set(EDhApiUpdateBranch.AUTO)
++					.setAppearance(EConfigEntryAppearance.ONLY_IN_API)
+ 					.comment(""
+ 						+ "If DH should use the nightly (provided by Gitlab), or stable (provided by Modrinth) build. \n"
+ 						+ "If [" + EDhApiUpdateBranch.AUTO + "] is selected DH will update to new stable releases if the current jar is a stable jar \n"
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java
+index c38be6f25a07e6f93c02ed518d154f8d8d7e5e08..991b49ecc4eea3e6055a96f374478aafe4dbbad5 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java
+@@ -20,151 +20,21 @@
+ package com.seibel.distanthorizons.core.jar.installer;
+ 
+ import com.electronwill.nightconfig.core.Config;
+-import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+-import com.seibel.distanthorizons.core.logging.DhLogger;
+-import org.jetbrains.annotations.Nullable;
+-
+ import java.net.URL;
+ import java.util.*;
+ 
+-/**
+- * Gets info for nightly builds
+- *
+- * @author coolGi
+- */
+-public class GitlabGetter
+-{
+-	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
+-	
+-	/** DH's instance of the Gitlab getter */
+-	public static GitlabGetter INSTANCE = new GitlabGetter();
+-	
+-	public static final String GitlabApi = "https://gitlab.com/api/v4/projects/";
+-	/** Gitlab project ID (can by gotten by typing `document.getElementById('project_id').value` on your main project's console) */
+-	public final String projectID;
+-	/** Combines the {@link GitlabGetter#GitlabApi} and {@link GitlabGetter#projectID} into one var (Followed by a "/" at the end) */
+-	public final String GitProjID;
+-	public ArrayList<Config> projectPipelines = new ArrayList<>();
+-	
+-	/** Commit sha; Commit info */
+-	private static final Map<String, Config> commitInfo = new HashMap<>();
+-	/** Pipeline ID; Pipeline info */
+-	private static final Map<Number, ArrayList<Config>> pipelineInfo = new HashMap<>();
+-	
+-	/** Uses our projectID to init this */
+-	public GitlabGetter()
+-	{
+-		this("18204078");
+-	}
+-	
+-	public GitlabGetter(String projectID)
+-	{
+-		this.projectID = projectID;
+-		this.GitProjID = GitlabApi + projectID + "/";
+-		
+-		try
+-		{
+-			this.projectPipelines = WebDownloader.parseWebJsonList(this.GitProjID + "pipelines");
+-		}
+-		catch (Exception e) { LOGGER.error("Unable to get project pipelines, error: ["+e.getMessage()+"].", e); }
+-	}
+-	
+-	public Config getCommitInfo(String commit)
+-	{
+-		if (!commitInfo.containsKey(commit))
+-		{
+-			try
+-			{
+-				commitInfo.put(commit, WebDownloader.parseWebJson(this.GitProjID + "repository/commits/" + commit));
+-			}
+-			catch (Exception e)
+-			{
+-				LOGGER.error("Unable to get commit info for project ["+this.GitProjID+"], commit: ["+commit+"], error: ["+e.getMessage()+"].", e);
+-				// Return empty
+-				return Config.inMemory();
+-			}
+-		}
+-		
+-		return commitInfo.get(commit);
+-	}
+-	
+-	public ArrayList<Config> getPipelineInfo(Number pipeline)
+-	{
+-		if (!pipelineInfo.containsKey(pipeline))
+-		{
+-			try
+-			{
+-				pipelineInfo.put(pipeline, WebDownloader.parseWebJsonList(this.GitProjID + "pipelines/" + pipeline + "/jobs?per_page=100")); 
+-				// max page size is 100, 
+-				// if we ever support more than 100 MC versions this logic will need to handle pagination
+-				// https://docs.gitlab.com/api/rest/#pagination
+-			}
+-			catch (Exception e)
+-			{
+-				LOGGER.error("Unable to get ["+pipeline+"]'s pipeline info, error: ["+e.getMessage()+"].", e);
+-				
+-				// Return empty
+-				return new ArrayList<>();
+-			}
+-		}
+-		
+-		return pipelineInfo.get(pipeline);
+-	}
+-	
+-	/**
+-	 * Gets all the Minecraft download links to a pipeline ID
+-	 * 
+-	 * @param pipelineID Uses {@link Number} instead of a specific value due to the possibility of receiving Integer or Long
+-	 * @return Minecraft version; Download URL
+-	 */
+-	public Map<String, URL> getDownloads(Number pipelineID)
+-	{
+-		Map<String, URL> downloads = new HashMap<>();
+-		ArrayList<Config> currentPipelineInfo = this.getPipelineInfo(pipelineID);
+-		
+-		try
+-		{
+-			for (Config cfg : currentPipelineInfo)
+-			{
+-				if (!cfg.get("stage").equals("build"))
+-				{
+-					continue;
+-				}
+-				downloads.put(
+-						((String) cfg.get("name")).split("\\[|\\]")[1], // Regex to extract the Minecraft version from the text
+-						new URL(this.GitProjID + "jobs/" + cfg.get("id") + "/artifacts")
+-				);
+-			}
+-		}
+-		catch (Exception e) { LOGGER.error("Unable to get downloads for pipeline ["+pipelineID+"], error: ["+e.getMessage()+"].", e); }
+-		
+-		return downloads;
+-	}
+-	
+-	// Just a small test for this (Should output the nightly for each version that it supports)
+-	public static void main(String[] args) {
+-		GitlabGetter gitlabGetter = new GitlabGetter();
+-		
+-		System.out.println(gitlabGetter.getDownloads(gitlabGetter.projectPipelines.get(0).get("id")));
+-	}
+-	
+-	
+-	
+-	/** 
+-	 * A simple url getter for the latest jar of a version
+-	 * @apiNote Not dependent on the instance of this object, will just download the one for the base mod
+-	 */
+-	@Nullable
+-	public static URL getLatestForVersion(String mcVer)
+-	{
+-		try
+-		{
+-			return new URL("https://gitlab.com/distant-horizons-team/distant-horizons/-/jobs/artifacts/main/download?job=build:%20%5B" + mcVer + "%5D");
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.error("Unable to get latest URL for MC version ["+mcVer+"], error: ["+e.getMessage()+"].", e);
+-			return null;
+-		} // This should always be safe (unless you stuff up **badly** somewhere)
+-	}
++/** Offline compatibility facade; no GitLab API calls, including construction. */
++public class GitlabGetter {
++    public static GitlabGetter INSTANCE = new GitlabGetter();
++    public static final String GitlabApi = "";
++    public final String projectID;
++    public final String GitProjID;
++    public ArrayList<Config> projectPipelines = new ArrayList<>();
++    public GitlabGetter() { this("18204078"); }
++    public GitlabGetter(String projectID) { this.projectID = projectID; this.GitProjID = ""; }
++    public Config getCommitInfo(String commit) { return Config.inMemory(); }
++    public ArrayList<Config> getPipelineInfo(Number pipeline) { return new ArrayList<>(); }
++    public Map<String, URL> getDownloads(Number pipelineID) { return new HashMap<>(); }
++    public static void main(String[] args) { }
++    public static URL getLatestForVersion(String mcVer) { return null; }
+ }
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java
+index 594c70c8789f9130c347429464a6a4fc9ddf1426..db911ab6eabdf55a1257e66d8c5bc1b6a6b71e51 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java
+@@ -20,134 +20,25 @@
+ package com.seibel.distanthorizons.core.jar.installer;
+ 
+ import com.electronwill.nightconfig.core.Config;
+-import com.electronwill.nightconfig.json.JsonFormat;
+-import com.seibel.distanthorizons.core.jar.updater.SelfUpdater;
+-import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+-import com.seibel.distanthorizons.core.logging.DhLogger;
+-
+ import java.net.URL;
+ import java.util.*;
+ 
+-/**
+- * Gets the releases available on Modrinth and allows you to perform actions with them
+- *
+- * @author coolGi
+- */
+-public class ModrinthGetter
+-{
+-	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
+-	
+-	
+-	public static final String ModrinthAPI = "https://api.modrinth.com/v2/project/";
+-	public static final String projectID = "distanthorizons";
+-	/** Functions should only be accessed once this is true */
+-	public static boolean initted = false;
+-	public static ArrayList<Config> projectRelease;
+-	public static Map<String, Config> idToJson = new HashMap<>();
+-	
+-	public static List<String> releaseID = new ArrayList<>(); // This list contains the release ID's
+-	public static List<String> mcVersions = new ArrayList<>(); // List of available Minecraft versions in the mod
+-	/** Release ID; Readable name */
+-	public static Map<String, String> releaseNames = new HashMap<>(); // This list contains the readable names of the ID's to the
+-	/** Minecraft version; Compatible project ID's for that */
+-	public static Map<String, List<String>> mcVerToReleaseID = new HashMap<>();
+-	/** ID; Download URL */
+-	public static Map<String, URL> downloadUrl = new HashMap<>(); // Get the download url
+-	/** ID; Changelog */
+-	public static Map<String, String> changeLogs = new HashMap<>();
+-	
+-	
+-	public static boolean init()
+-	{
+-		try
+-		{
+-			initted = false;
+-			projectRelease = WebDownloader.parseWebJsonList(ModrinthAPI + projectID + "/version");
+-			
+-			
+-			for (Config currentRelease : projectRelease)
+-			{
+-				String workingID = currentRelease.get("id").toString();
+-				
+-				releaseID.add(workingID);
+-				idToJson.put(workingID, currentRelease);
+-				releaseNames.put(workingID, currentRelease.get("name").toString().replaceAll(" - 1\\..*", ""));
+-				changeLogs.put(workingID, currentRelease.get("changelog").toString());
+-				try
+-				{
+-					downloadUrl.put(workingID,
+-							new URL(
+-									((Config)
+-											((ArrayList) currentRelease.get("files"))
+-													.get(0))
+-											.get("url")
+-											.toString()
+-							));
+-				}
+-				catch (Exception e)
+-				{
+-					LOGGER.error("Unable get modrinth version list, error: ["+e.getMessage()+"]", e);
+-				}
+-				
+-				// Get all the mc versions this mod is available for
+-				for (String mcVer : (List<String>) currentRelease.get("game_versions"))
+-				{
+-					if (!mcVersions.contains(mcVer))
+-					{
+-						mcVersions.add(mcVer);
+-						mcVerToReleaseID.put(mcVer, new ArrayList<>());
+-					}
+-					mcVerToReleaseID.get(mcVer).add(workingID);
+-				}
+-			}
+-			// Sort them to look better
+-			Collections.sort(mcVersions);
+-			Collections.reverse(mcVersions);
+-			
+-			initted = true;
+-			return true;
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.error("Unable to set up Modrinth access, error: ["+e.getMessage()+"]", e);
+-			return false;
+-		}
+-	}
+-	
+-	public static String getLatestIDForVersion(String mcVer)
+-	{
+-		try
+-		{
+-			return mcVerToReleaseID.get(mcVer).get(0);
+-		}
+-		catch (Exception e)
+-		{
+-			return null;
+-		}
+-	}
+-	public static String getLatestNameForVersion(String mcVer)
+-	{
+-		String id = mcVerToReleaseID.get(mcVer).get(0);
+-		String releaseName = releaseNames.get(id);
+-		
+-		// on some MC versions slashes will be present to denote different mod loaders
+-		// ie: "neo/fabric"
+-		// and should be removed to prevent accidentally making new folders
+-		releaseName = releaseName
+-			.replace("/", "-")
+-			.replace("\\", "-");
+-		return releaseName;
+-	}
+-	public static URL getLatestDownloadForVersion(String mcVer)
+-	{
+-		return downloadUrl.get(mcVerToReleaseID.get(mcVer).get(0));
+-	}
+-	public static String getLatestShaForVersion(String mcVer)
+-	{
+-		return (((ArrayList<Config>) idToJson.get(
+-				mcVerToReleaseID.get(mcVer).get(0)
+-		).get("files")).get(0).get("hashes.sha1")
+-				.toString());
+-	}
+-	
++/** Offline compatibility facade; never fetches release metadata or changelogs. */
++public class ModrinthGetter {
++    public static final String ModrinthAPI = "";
++    public static final String projectID = "distanthorizons";
++    public static boolean initted = false;
++    public static ArrayList<Config> projectRelease = new ArrayList<>();
++    public static Map<String, Config> idToJson = new HashMap<>();
++    public static List<String> releaseID = new ArrayList<>();
++    public static List<String> mcVersions = new ArrayList<>();
++    public static Map<String, String> releaseNames = new HashMap<>();
++    public static Map<String, List<String>> mcVerToReleaseID = new HashMap<>();
++    public static Map<String, URL> downloadUrl = new HashMap<>();
++    public static Map<String, String> changeLogs = new HashMap<>();
++    public static boolean init() { initted = false; return false; }
++    public static String getLatestIDForVersion(String mcVer) { return null; }
++    public static String getLatestNameForVersion(String mcVer) { return null; }
++    public static URL getLatestDownloadForVersion(String mcVer) { return null; }
++    public static String getLatestShaForVersion(String mcVer) { return null; }
+ }
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java
+index d741610226e6dd204c5d9cbcbae7fce7fe7b3e06..8bc71f8effa74c488d9e5e6abc8e6e6bbea83235 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java
+@@ -19,560 +19,16 @@
+ 
+ package com.seibel.distanthorizons.core.jar.updater;
+ 
+-import com.seibel.distanthorizons.api.enums.config.EDhApiUpdateBranch;
+-import com.seibel.distanthorizons.core.config.Config;
+-import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+-import com.seibel.distanthorizons.core.jar.JarUtils;
+-import com.seibel.distanthorizons.core.jar.ModJarInfo;
+-import com.seibel.distanthorizons.core.jar.installer.GitlabGetter;
+-import com.seibel.distanthorizons.core.jar.installer.ModrinthGetter;
+-import com.seibel.distanthorizons.core.jar.installer.WebDownloader;
+-import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+-import com.seibel.distanthorizons.core.wrapperInterfaces.IVersionConstants;
+-import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
+-import com.seibel.distanthorizons.coreapi.ModInfo;
+-import com.seibel.distanthorizons.coreapi.util.StringUtil;
+-import com.seibel.distanthorizons.coreapi.util.jar.DeleteOnUnlock;
+-import com.seibel.distanthorizons.core.logging.DhLogger;
++import java.io.File;
+ 
+-import java.io.*;
+-import java.net.URLEncoder;
+-import java.nio.file.Files;
+-import java.nio.file.Path;
+-import java.security.MessageDigest;
+-import java.text.NumberFormat;
+-import java.util.Collections;
+-import java.util.Comparator;
+-import java.util.zip.CRC32;
+-import java.util.zip.ZipEntry;
+-import java.util.zip.ZipFile;
+-
+-/**
+- * Used to update the mod automatically
+- *
+- * @author coolGi
+- */
+-public class SelfUpdater
+-{
+-	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
+-	
+-	private static final IMinecraftClientWrapper MC_CLIENT = SingletonInjector.INSTANCE.get(IMinecraftClientWrapper.class);
+-	private static final IVersionConstants VERSION_CONSTANTS = SingletonInjector.INSTANCE.get(IVersionConstants.class);
+-	
+-	private static final String MC_VERSION = VERSION_CONSTANTS.getMinecraftVersion();
+-	
+-	/** As we cannot delete(or replace) the jar while the mod is running, we just have this to delete it once the game closes */
+-	public static boolean deleteOldJarOnJvmShutdown = false;
+-	
+-	public static File newFileLocation;
+-	
+-	
+-	/**
+-	 * Should be called on the game starting.
+-	 * (After the config has been initialised)
+-	 *
+-	 * @return Whether it should open the update ui
+-	 */
+-	public static boolean onStart()
+-	{
+-		if (!Config.Client.Advanced.AutoUpdater.enableAutoUpdater.get())
+-		{
+-			LOGGER.info("Distant Horizons auto update disabled.");
+-			return false;
+-		}
+-		
+-		
+-		try
+-		{
+-			EDhApiUpdateBranch updateBranch = EDhApiUpdateBranch.convertAutoToStableOrNightly(Config.Client.Advanced.AutoUpdater.updateBranch.get());
+-			
+-			LOGGER.info("Checking for Distant Horizons ["+updateBranch+"] update for MC ["+MC_VERSION+"]...");
+-			
+-			if (updateBranch == EDhApiUpdateBranch.STABLE)
+-			{
+-				return onStableStart();
+-			}
+-			else
+-			{
+-				return onNightlyStart();
+-			}
+-		}
+-		catch (Exception e) // Shouldn't be needed, but just in case
+-		{
+-			LOGGER.warn("Unexpected updater startup error: ["+e.getMessage()+"].", e);
+-			return false;
+-		}
+-	}
+-	private static boolean onStableStart()
+-	{
+-		// Some init stuff
+-		// We use sha1 to check the version as our versioning system is different to the one on modrinth
+-		if (!ModrinthGetter.init())
+-		{
+-			LOGGER.warn("Unable to find any stable builds, auto update will be unavailable.");
+-			return false;
+-		}
+-		if (!ModrinthGetter.mcVersions.contains(MC_VERSION))
+-		{
+-			LOGGER.warn("Minecraft version ["+ MC_VERSION +"] is not findable on Modrinth, only findable versions are ["+ StringUtil.join(", ", ModrinthGetter.mcVersions) +"]");
+-			return false;
+-		}
+-		
+-		try
+-		{
+-			newFileLocation = JarUtils.jarFile
+-				.getParentFile().toPath()
+-				.resolve("update")
+-				.resolve(ModInfo.NAME + "-" + ModrinthGetter.getLatestNameForVersion(MC_VERSION) + "-" + MC_VERSION + ".jar")
+-				.toFile();
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.warn("Unable to get file location to download auto updated file to.", e);
+-			return false;
+-		}
+-		
+-		String currentJarSha;
+-		try
+-		{
+-			currentJarSha = JarUtils.getFileChecksum(MessageDigest.getInstance("SHA"), JarUtils.jarFile);
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.error("Unable to get existing jar checksum, error: ["+e.getMessage()+"].", e);
+-			return false;
+-		}
+-		
+-		// Check the sha's of both our stuff
+-		if (currentJarSha.equals(ModrinthGetter.getLatestShaForVersion(MC_VERSION)))
+-		{
+-			LOGGER.info("Distant Horizons already up to date.");
+-			return false;
+-		}
+-		if (JarUtils.jarFile == null)
+-		{
+-			LOGGER.warn("Unable to get the Distant Horizons jar file, self updating disabled.");
+-			return false;
+-		}
+-		
+-		
+-		LOGGER.info("New version (" + ModrinthGetter.getLatestNameForVersion(MC_VERSION) + ") of Distant Horizons is available");
+-		if (Config.Client.Advanced.AutoUpdater.enableSilentUpdates.get())
+-		{
+-			// Auto-update mod
+-			updateMod(MC_VERSION, newFileLocation);
+-			return false;
+-		}
+-		else
+-		{
+-			LOGGER.info("Download link: " + ModrinthGetter.getLatestDownloadForVersion(MC_VERSION));
+-		}
+-		return true;
+-	}
+-	private static boolean onNightlyStart()
+-	{
+-		LOGGER.info("Checking for Distant Horizons Nightly update...");
+-		
+-		if (GitlabGetter.INSTANCE.projectPipelines.size() == 0)
+-		{
+-			LOGGER.info("Unable to find any nightly build pipelines, auto update will be unavailable.");
+-			return false;
+-		}
+-		com.electronwill.nightconfig.core.Config pipeline = GitlabGetter.INSTANCE.projectPipelines.get(0);
+-		
+-		if (!pipeline.get("ref").equals(ModJarInfo.Git_Branch))
+-		{
+-			LOGGER.warn("Latest pipeline was found for branch ["+ pipeline.get("ref") +"], but we are on branch ["+ ModJarInfo.Git_Branch +"].");
+-			return false;
+-		}
+-		
+-		if (!pipeline.get("status").equals("success"))
+-		{
+-			LOGGER.warn("Pipeline for branch ["+ ModJarInfo.Git_Branch +"], pipeline ID ["+ pipeline.get("id") +"], has either failed to build, or is still building.");
+-			return false;
+-		}
+-		
+-		if (!GitlabGetter.INSTANCE.getDownloads(pipeline.get("id")).containsKey(MC_VERSION))
+-		{
+-			LOGGER.warn("Minecraft version ["+ MC_VERSION +"] is not findable on Gitlab, findable versions are ["+ StringUtil.join(", ", GitlabGetter.INSTANCE.getDownloads(pipeline.get("id")).keySet().toArray()) +"].");
+-			return false;
+-		}
+-		
+-		String latestCommit = pipeline.get("sha");
+-		try
+-		{
+-			newFileLocation = JarUtils.jarFile.getParentFile().toPath().resolve("update").resolve(ModInfo.NAME + "-" + latestCommit + ".jar").toFile();
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.warn("Unable to get file location to download auto updated file to.", e);
+-			return false;
+-		}
+-		
+-		
+-		if (ModJarInfo.Git_Commit.equals(latestCommit)) // If we are already on the latest commit, then dont update
+-		{
+-			LOGGER.info("Distant Horizons already up to date.");
+-			return false;
+-		}
+-		
+-		
+-		LOGGER.info("New version [" + latestCommit + "] of Distant Horizons is available");
+-		if (Config.Client.Advanced.AutoUpdater.enableSilentUpdates.get())
+-		{
+-			// Auto-update mod
+-			updateMod(MC_VERSION, newFileLocation);
+-			return false;
+-		}
+-		else
+-		{
+-			LOGGER.info("Download link: " + GitlabGetter.getLatestForVersion(MC_VERSION));
+-		}
+-		return true;
+-	}
+-	
+-	
+-	
+-	
+-	public static boolean updateMod()
+-	{
+-		String mcVer = SingletonInjector.INSTANCE.get(IVersionConstants.class).getMinecraftVersion();
+-		return updateMod(
+-				mcVer,
+-				newFileLocation
+-		);
+-	}
+-	public static boolean updateMod(String minecraftVersion, File file)
+-	{
+-		EDhApiUpdateBranch updateBranch = EDhApiUpdateBranch.convertAutoToStableOrNightly(Config.Client.Advanced.AutoUpdater.updateBranch.get());
+-		if (updateBranch == EDhApiUpdateBranch.STABLE)
+-		{
+-			return updateStableMod(minecraftVersion, file);
+-		}
+-		else if (updateBranch == EDhApiUpdateBranch.NIGHTLY)
+-		{
+-			return updateNightlyMod(minecraftVersion, file);
+-		}
+-		else
+-		{
+-			LOGGER.error("Unable to update due to unimplemented update branch ["+updateBranch+"].");
+-			return false;
+-		}
+-	}
+-	
+-	public static boolean updateStableMod(String minecraftVersion, File file)
+-	{
+-		try
+-		{
+-			LOGGER.info("Attempting to auto update Distant Horizons");
+-			
+-			Files.createDirectories(file.getParentFile().toPath());
+-			WebDownloader.downloadAsFile(ModrinthGetter.getLatestDownloadForVersion(minecraftVersion), file);
+-			
+-			// Check if the checksum of the downloaded jar is correct (not required, but good to have to prevent corruption or interception)
+-			if (!JarUtils.getFileChecksum(MessageDigest.getInstance("SHA"), file).equals(ModrinthGetter.getLatestShaForVersion(minecraftVersion)))
+-			{
+-				LOGGER.warn("Distant Horizons update checksum failed, aborting install");
+-				throw new Exception("Checksum failed");
+-			}
+-			
+-			deleteOldJarOnJvmShutdown = true;
+-			
+-			String successMessage = "Distant Horizons successfully updated. It will apply on game`s relaunch"; 
+-			LOGGER.info(successMessage);
+-			new Thread(() -> 
+-			{
+-				try
+-				{
+-					MC_CLIENT.showDialog(ModInfo.READABLE_NAME, successMessage, "ok", "info");
+-				}
+-				catch (Exception ignore) { }
+-			}).start();
+-			return true;
+-		}
+-		catch (Exception e)
+-		{
+-			// delete the update file to prevent issues with a corrupt jar floating around
+-			try
+-			{
+-				Files.deleteIfExists(file.toPath());
+-			}
+-			catch (Exception deleteCorruptFileException)
+-			{
+-				LOGGER.error("Unable to delete corrupted update file at ["+file.toPath()+"], error: ["+deleteCorruptFileException.getMessage()+"].", deleteCorruptFileException);
+-			}
+-			
+-			
+-			String failMessage = "Failed to update Distant Horizons to version [" + ModrinthGetter.getLatestNameForVersion(minecraftVersion) + "], error: ["+e.getMessage()+"].";
+-			LOGGER.error(failMessage, e);
+-			try
+-			{
+-				MC_CLIENT.showDialog(ModInfo.READABLE_NAME, failMessage, "ok", "error");
+-			}
+-			catch (Exception ignore) { }
+-			
+-			return false;
+-		}
+-	}
+-	
+-	public static boolean updateNightlyMod(String minecraftVersion, File file)
+-	{
+-		if (GitlabGetter.INSTANCE.projectPipelines.isEmpty())
+-		{
+-			LOGGER.warn("Failed to find any nightly builds for the minecraft version ["+minecraftVersion+"] update canceled.");
+-			return false;
+-		}
+-		
+-		
+-		Path mergedZipPath = null;
+-		try
+-		{
+-			LOGGER.info("Attempting to auto update Distant Horizons.");
+-			
+-			Files.createDirectories(file.getParentFile().toPath());
+-			
+-			mergedZipPath = file.getParentFile().toPath().resolve("merged.zip");
+-			WebDownloader.downloadAsFile(GitlabGetter.INSTANCE.getDownloads(GitlabGetter.INSTANCE.projectPipelines.get(0).get("id")).get(minecraftVersion), mergedZipPath.toFile());
+-			
+-			try (ZipFile zipFile = new ZipFile(mergedZipPath.toFile()))
+-			{
+-				ZipEntry zipEntry = 
+-						Collections.list(zipFile.entries()).stream()
+-						.max(Comparator.comparingInt(entry -> entry.getName().length()))
+-						// shouldn't happen, but just in case
+-						.orElseThrow(() -> new Exception("Unable to find jar in zip. Is the downloaded zip empty?"));
+-				
+-				// expected values as defined by the zip
+-				long expectedCheckSum = zipEntry.getCrc();
+-				int expectedSize = (int)zipEntry.getSize();
+-				
+-				
+-				// read in the file content
+-				byte[] buffer = new byte[expectedSize];
+-				CRC32 crcCheckSumGenerator = new CRC32();
+-				InputStream inputStream = zipFile.getInputStream(zipEntry);
+-				
+-				int byteReadIndex = 0;
+-				try
+-				{
+-					NumberFormat outputFormat = NumberFormat.getNumberInstance();
+-					
+-					int nextByte = inputStream.read();
+-					while (nextByte != -1)
+-					{
+-						buffer[byteReadIndex] = (byte) nextByte;
+-						crcCheckSumGenerator.update(nextByte);
+-						nextByte = inputStream.read();
+-						byteReadIndex++;
+-						
+-						// It would be better to change this divisor based on the expected size,
+-						// so it would always be split up into 100 1% increments
+-						// but this works well enough. 
+-						// When the expected size is about 17 MB, this will log about 170 times
+-						if (byteReadIndex % 100_000 == 0)
+-						{
+-							LOGGER.info("Decompressing ["+outputFormat.format(((double)byteReadIndex / expectedSize)*100.0)+"]%");
+-						}
+-					}
+-				}
+-				catch (EOFException ignore) { /* shouldn't happen, but just in case */ }
+-				
+-				// confirm we read the whole file
+-				if (byteReadIndex != expectedSize) // +1 on the index isn't necessary since the readIndex will always end +1 from where it started
+-				{
+-					LOGGER.warn("Distant Horizons update decompression failed, aborting install");
+-					throw new Exception("Decompression failed");
+-				}
+-				
+-				// confirm the checksum is correct (IE we decompressed correctly)
+-				long actualChecksum = crcCheckSumGenerator.getValue();
+-				if (actualChecksum != expectedCheckSum)
+-				{
+-					LOGGER.warn("Distant Horizons checksum mismatch, aborting install");
+-					throw new Exception("Checksum Mismatch");
+-				}
+-				
+-				Files.write(file.toPath(), buffer);
+-			}
+-			
+-			Files.deleteIfExists(mergedZipPath);
+-			
+-			deleteOldJarOnJvmShutdown = true;
+-			
+-			
+-			String successMessage = "Distant Horizons updated, this will be applied on game restart.";
+-			LOGGER.info(successMessage);
+-			new Thread(() ->
+-			{
+-				try
+-				{
+-					MC_CLIENT.showDialog(ModInfo.READABLE_NAME, successMessage, "ok", "info");
+-				}
+-				catch (Exception ignore) { }
+-			}).start();
+-			
+-			return true;
+-		}
+-		catch (Exception e)
+-		{
+-			// delete the update jar to prevent issues with a corrupt jar floating around
+-			try
+-			{
+-				Files.deleteIfExists(file.toPath());
+-			}
+-			catch (Exception deleteCorruptFileException)
+-			{
+-				LOGGER.error("Unable to delete corrupted update jar file at ["+file.toPath()+"], error: ["+deleteCorruptFileException.getMessage()+"].", deleteCorruptFileException);
+-			}
+-			
+-			// delete the update zip so we can clean up
+-			try
+-			{
+-				if (mergedZipPath != null)
+-				{
+-					Files.deleteIfExists(mergedZipPath);
+-				}
+-			}
+-			catch (Exception deleteCorruptFileException)
+-			{
+-				LOGGER.error("Unable to delete corrupted update zip file at ["+mergedZipPath+"], error: ["+deleteCorruptFileException.getMessage()+"].", deleteCorruptFileException);
+-			}
+-			
+-			
+-			String versionHash = GitlabGetter.INSTANCE.projectPipelines.get(0).get("sha");
+-			String failMessage = "Failed to update [" + ModInfo.READABLE_NAME + "] to version [" + versionHash + "], error: ["+e.getMessage()+"].";
+-			LOGGER.error(failMessage, e);
+-			try
+-			{
+-				MC_CLIENT.showDialog(ModInfo.READABLE_NAME, failMessage, "ok", "error");
+-			}
+-			catch (Exception ignore) { }
+-			
+-			return false;
+-		}
+-	}
+-	
+-	
+-	
+-	
+-	
+-	/**
+-	 * Should be called when the game is closed.
+-	 * This is ued to delete the previous file if it is required at the end.
+-	 */
+-	public static void onClose()
+-	{
+-		if (!deleteOldJarOnJvmShutdown)
+-		{
+-			return;
+-		}
+-		if (JarUtils.jarFile == null)
+-		{
+-			return;
+-		}
+-		
+-		
+-		
+-		Path newJarPath = newFileLocation.toPath();
+-		Path finalJarPath = JarUtils.jarFile.getParentFile().toPath().resolve(newFileLocation.getName());
+-		
+-		try
+-		{
+-			// if a jar with the same already exists in the final location, delete it first (otherwise file move issues will occur)
+-			Files.deleteIfExists(finalJarPath);
+-			
+-			// move the new jar...
+-			Files.move(newJarPath, finalJarPath);
+-			// ...and delete the temp folder
+-			Files.delete(newFileLocation.getParentFile().toPath());
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.warn("Failed to move updated fire from [" + newFileLocation.getAbsolutePath() + "] " +
+-					"to [" + JarUtils.jarFile.getParentFile().getAbsolutePath() + "], " +
+-					"please move it manually", e);
+-		}
+-		
+-		
+-		try
+-		{
+-			// Get the Java binary
+-			String javaHome = System.getProperty("java.home");
+-			String javaBin = javaHome + File.separator + "bin" + File.separator + "java";
+-			
+-			// Run the file deletion jar in a new OS process, 
+-			// this is done to allow for deleting the current jar if the OS has a lock on it
+-			ProcessBuilder builder = new ProcessBuilder(
+-				javaBin,
+-				"-cp",
+-				finalJarPath.toAbsolutePath().toString(),
+-				DeleteOnUnlock.class.getCanonicalName(),
+-				URLEncoder.encode(JarUtils.jarFile.getAbsolutePath(), "UTF-8")
+-			);
+-			Process deleteProcess = builder.start();
+-			
+-			// check if the pro
+-			if (deleteProcess.isAlive())
+-			{
+-				LOGGER.info(DeleteOnUnlock.class.getSimpleName()+" process started...");
+-			}
+-			else
+-			{
+-				LOGGER.error(DeleteOnUnlock.class.getSimpleName()+" process failed to start.");
+-			}
+-			
+-			// wait a moment so we can catch if there are any immediate issues with the process
+-			Thread.sleep(250);
+-			
+-			if (deleteProcess.isAlive())
+-			{
+-				LOGGER.info(DeleteOnUnlock.class.getSimpleName()+" running, old jar file at ["+JarUtils.jarFile.getAbsolutePath()+"] should be deleted after Minecraft's JVM shutdown has completed.");
+-			}
+-			else
+-			{
+-				int processExitCode = deleteProcess.exitValue();
+-				if (processExitCode != DeleteOnUnlock.SUCCESS_EXIT_CODE)
+-				{
+-					String failReason = (processExitCode == DeleteOnUnlock.FAIL_EXIT_CODE) ? "Timed out and was unable to delete the file." : "Ran into an unexpected error."; 
+-					LOGGER.error(DeleteOnUnlock.class.getSimpleName() + " " + failReason);
+-					LOGGER.error(DeleteOnUnlock.class.getSimpleName() + " Logs are listed below:");
+-					
+-					// record the process' logs 
+-					String normalOutput = convertInputStreamToString(deleteProcess.getInputStream());
+-					LOGGER.info("process output: \n\n" + normalOutput);
+-					
+-					// record the process' error logs
+-					String errorOutput = convertInputStreamToString(deleteProcess.getInputStream());
+-					LOGGER.error("process error output: \n\n" + errorOutput);
+-				}
+-				else
+-				{
+-					LOGGER.info(DeleteOnUnlock.class.getSimpleName() + " completed before JVM shutdown.");
+-				}
+-			}
+-		}
+-		catch (Exception e)
+-		{
+-			LOGGER.warn("Failed to delete old jar using bootstrap method, doing backup 'Files.deleteOnExit()' method", e);
+-			JarUtils.jarFile.deleteOnExit();
+-			LOGGER.warn("If the old Distant Horizons file didn't delete, delete it manually at [" + JarUtils.jarFile + "]");
+-		}
+-	}
+-	
+-	private static String convertInputStreamToString(InputStream inputStream)
+-	{
+-		try
+-		{
+-			byte[] bytes = new byte[inputStream.available()];
+-			DataInputStream dataInputStream = new DataInputStream(inputStream);
+-			dataInputStream.readFully(bytes);
+-			return new String(bytes);
+-		}
+-		catch (IOException e)
+-		{
+-			return e.getMessage();
+-		}
+-	}
+-	
+-	
++/** Compatibility-only facade. All releases are managed externally. */
++public class SelfUpdater {
++    public static boolean deleteOldJarOnJvmShutdown = false;
++    public static File newFileLocation;
++    public static boolean onStart() { return false; }
++    public static boolean updateMod() { return false; }
++    public static boolean updateMod(String minecraftVersion, File file) { return false; }
++    public static boolean updateStableMod(String minecraftVersion, File file) { return false; }
++    public static boolean updateNightlyMod(String minecraftVersion, File file) { return false; }
++    public static void onClose() { deleteOldJarOnJvmShutdown = false; newFileLocation = null; }
+ }

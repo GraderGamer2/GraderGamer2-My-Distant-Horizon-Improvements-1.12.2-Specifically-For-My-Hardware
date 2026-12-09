@@ -1,0 +1,145 @@
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java
+index c648eb5f376d65186e47050a2762f00f7a91b069..802e9d6f9b3cc212ac31374a33796cc99a5a6661 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java
+@@ -128,7 +128,7 @@ public class DhChunkPos
+ 	{ return Math.sqrt(Math.pow(this.x - other.x, 2) + Math.pow(this.z - other.z, 2)); }
+ 	
+ 	public double squaredDistance(DhChunkPos other)
+-	{ return Math.pow(this.x - other.x, 2) + Math.pow(this.z - other.z, 2); }
++	{ double dx = this.x - other.x, dz = this.z - other.z; return dx * dx + dz * dz; }
+ 	
+ 	//endregion
+ 	
+@@ -158,7 +158,7 @@ public class DhChunkPos
+ 	}
+ 	
+ 	@Override
+-	public int hashCode() { return Objects.hash(this.x, this.z); }
++	public int hashCode() { return 31 * (31 + this.x) + this.z; }
+ 	
+ 	@Override
+ 	public String toString() { return "C[" + this.x + "," + this.z + "]"; }
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java
+index f7cde949b96fb7cd4a8b34beb5bc37a7f18d3e77..d1e57f262f39806eafec4fb295da7479ee3b7c19 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java
+@@ -261,11 +261,7 @@ public class DhSectionPos
+ 	private static int getCenterBlockPosXOrZ(long pos, boolean returnX)
+ 	{
+ 		byte detailLevel = getDetailLevel(pos);
+-		int x = getX(pos);
+-		int z = getZ(pos);
+-		
+-		
+-		int centerBlockPos = returnX ? x : z;
++		int centerBlockPos = returnX ? getX(pos) : getZ(pos);
+ 
+ 		if (detailLevel == 0)
+ 		{
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java
+index c0a198e09ea24ce35062e58e3b0809a2f892e030..6dbbdae02ad440f724be3c7f91ce48e61bf7693a 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java
+@@ -141,11 +141,7 @@ public class DhBlockPos implements INetworkObject
+ 	
+ 	protected static int convertWorldPosToChunkRelative(int xOrZ)
+ 	{
+-		// move the position into the range -15 and +15
+-		int relPos = (xOrZ % LodUtil.CHUNK_WIDTH);
+-		// if the position is negative move it into the range 0 and 15
+-		relPos = (relPos < 0) ? (relPos + LodUtil.CHUNK_WIDTH) : relPos;
+-		return relPos;
++		return xOrZ & (LodUtil.CHUNK_WIDTH - 1);
+ 	}	
+ 	
+ 	
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java
+index dae70d1d1ae1345a49245c29e3d3890ca01013f2..8e73e04532a28b3c1d2811f679d0355220fb05af 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java
+@@ -72,7 +72,7 @@ public class DhBlockPos2D
+ 	//region
+ 	
+ 	public double dist(DhBlockPos2D other) { return this.dist(other.x, other.z); }
+-	public double dist(int x, int z) { return Math.sqrt(Math.pow(this.x - x, 2) + Math.pow(this.z - z, 2)); }
++	public double dist(int x, int z) { double dx = this.x - x, dz = this.z - z; return Math.sqrt(dx * dx + dz * dz); }
+ 	
+ 	public long distSquared(DhBlockPos2D other) { return this.distSquared(other.x, other.z); }
+ 	public long distSquared(int x, int z) { return MathUtil.pow2((long) this.x - x) + MathUtil.pow2((long) this.z - z); }
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java
+index a5839f9d36eaf14ce26da9d659865837cd71ef83..caae9a326b6a0d401474ea48c4ea54d83b90e149 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java
+@@ -28,6 +28,8 @@ public class ListUtil
+ 	 */
+ 	public static void clearAndSetSize(LongArrayList arrayList, int size)
+ 	{
++		// fastutil 8.2.1 size() delegates to ensureCapacity(), which skips the default empty sentinel.
++		if (size > 0 && arrayList.elements().length == 0) arrayList.add((long) 0);
+ 		arrayList.clear();
+ 		arrayList.size(size);
+ 	}
+@@ -35,6 +37,8 @@ public class ListUtil
+ 	/** @see ListUtil#clearAndSetSize(LongArrayList, int) */
+ 	public static void clearAndSetSize(ShortArrayList arrayList, int size)
+ 	{
++		// fastutil 8.2.1 size() delegates to ensureCapacity(), which skips the default empty sentinel.
++		if (size > 0 && arrayList.elements().length == 0) arrayList.add((short) 0);
+ 		arrayList.clear();
+ 		arrayList.size(size);
+ 	}
+@@ -42,6 +46,8 @@ public class ListUtil
+ 	/** @see ListUtil#clearAndSetSize(LongArrayList, int) */
+ 	public static void clearAndSetSize(ByteArrayList arrayList, int size)
+ 	{
++		// fastutil 8.2.1 size() delegates to ensureCapacity(), which skips the default empty sentinel.
++		if (size > 0 && arrayList.elements().length == 0) arrayList.add((byte) 0);
+ 		arrayList.clear();
+ 		arrayList.size(size);
+ 	}
+@@ -49,6 +55,8 @@ public class ListUtil
+ 	/** @see ListUtil#clearAndSetSize(LongArrayList, int) */
+ 	public static void clearAndSetSize(CharArrayList arrayList, int size)
+ 	{
++		// fastutil 8.2.1 size() delegates to ensureCapacity(), which skips the default empty sentinel.
++		if (size > 0 && arrayList.elements().length == 0) arrayList.add((char) 0);
+ 		arrayList.clear();
+ 		arrayList.size(size);
+ 	}
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/pooling/StringPool.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/pooling/StringPool.java
+index b93cefb84d407afed2c8070d2df8f7b9d915234b..da423a75e014c2aadaf3095fb12687d460ccc61e 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/pooling/StringPool.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/pooling/StringPool.java
+@@ -65,12 +65,15 @@ public class StringPool
+ 			return "";
+ 		}
+ 		
++		if (offset < 0 || length < 0 || offset > chars.size() - length)
++			throw new IndexOutOfBoundsException("Invalid pooled string range");
++		final char[] elements = chars.elements();
+ 		TrieNode currentNode = this.root;
+ 		
+ 		// Navigate/create the trie path
+ 		for (int i = 0; i < length; i++)
+ 		{
+-			char c = chars.getChar(offset + i);
++			char c = elements[offset + i];
+ 			currentNode = currentNode.getOrCreateChild(c);
+ 		}
+ 		
+@@ -128,12 +131,10 @@ public class StringPool
+ 			ConcurrentHashMap<Character, TrieNode> currentChildren = this.children;
+ 			
+ 			// check for an existing child node
+-			if (stamp != 0 // zero means exclusively locked
+-				&& this.lock.validate(stamp) 
+-				&& currentChildren != null)
++			if (stamp != 0 && currentChildren != null)
+ 			{
+ 				TrieNode child = currentChildren.get(inputChar);
+-				if (child != null)
++				if (child != null && this.lock.validate(stamp))
+ 				{
+ 					return child;
+ 				}

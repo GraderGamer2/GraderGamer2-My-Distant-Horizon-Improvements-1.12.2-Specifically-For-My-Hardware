@@ -1,0 +1,538 @@
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java
+index 8b44e10afdfb0f3df4cf591964fafc3259b8cbde..bc70be261d9d627633f0eb3f8994304cd96cf6c5 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java
+@@ -293,8 +293,11 @@ public final class BufferQuad
+ 		{
+ 			return false;
+ 		}
+-		if (Math.floorDiv(otherPerpendicularCompareStartPos, maxQuadWidth)
+-				!= Math.floorDiv(thisPerpendicularCompareStartPos, maxQuadWidth))
++		// Both supported widths are powers of two. Arithmetic right shift
++		// is floor division even for negative coordinates.
++		int widthShift = Integer.numberOfTrailingZeros(maxQuadWidth);
++		if ((otherPerpendicularCompareStartPos >> widthShift)
++				!= (thisPerpendicularCompareStartPos >> widthShift))
+ 		{
+ 			return false;
+ 		}
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java
+index 9c68bbc686950bc841fd0885331f686008e62b1c..f67a599e2e10a44e9e19d6118b798717b08b3661 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java
+@@ -319,7 +319,7 @@ public class ColumnRenderBufferBuilder
+ 					for (int i = 0; i < columnRenderData.size; i++)
+ 					{
+ 						// can be uncommented to limit which vertical LOD is generated
+-						if (Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugEnable.get())
++						if (columnBuilderDebugEnabled)
+ 						{
+ 							int wantedColumnIndex = Config.Client.Advanced.Debugging.ColumnBuilderDebugging.columnBuilderDebugColumnIndex.get();
+ 							if (wantedColumnIndex >= 0
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java
+index 500a27db2df72db71748efa87c96410cd8b33bbd..40662bde3a7a5a85e368f1168602a0a5ba42dcca 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java
+@@ -33,8 +33,6 @@ import com.seibel.distanthorizons.core.dataObjects.render.textures.DhBlockModelQ
+ import com.seibel.distanthorizons.core.dataObjects.render.textures.SideShape;
+ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+ import com.seibel.distanthorizons.core.enums.EDhDirection;
+-import com.seibel.distanthorizons.core.logging.DhLogger;
+-import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.ByteBufferCheckoutWrapper;
+ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
+ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListPool;
+@@ -51,7 +49,6 @@ import org.jetbrains.annotations.Nullable;
+  */
+ public class LodQuadBuilder implements AutoCloseable
+ {
+-	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
+ 	private static final IMinecraftRenderWrapper MC_RENDER = SingletonInjector.INSTANCE.get(IMinecraftRenderWrapper.class);
+ 	
+ 	/** ThreadLocal is the simplest way to allow each LOD loading thread to have their own builder */
+@@ -345,92 +342,132 @@ public class LodQuadBuilder implements AutoCloseable
+ 	/** Uses Greedy meshing to merge this builder's Quads. */
+ 	public void mergeQuads()
+ 	{
+-		long mergeCount = 0; // can be used for debugging
+-		long preQuadsCount = this.getCurrentOpaqueQuadsCount() + this.getCurrentTransparentQuadsCount();
+-		if (preQuadsCount <= 1)
++		for (int directionIndex = 0; directionIndex < this.opaqueQuads.length; directionIndex++)
+ 		{
+-			return;
+-		}
+-		
+-		for (int directionIndex = 0; directionIndex < 6; directionIndex++)
+-		{
+-			mergeCount += mergeQuadsInternal(this.opaqueQuads, directionIndex, BufferMergeDirectionEnum.EastWest);
++			ArrayList<BufferQuad> opaque = this.opaqueQuads[directionIndex];
++			ArrayList<BufferQuad> transparent = this.transparentQuads[directionIndex];
++			this.mergeQuadsInternal(opaque, BufferMergeDirectionEnum.EastWest);
+ 			if (this.doTransparency)
+ 			{
+-				mergeCount += mergeQuadsInternal(this.transparentQuads, directionIndex, BufferMergeDirectionEnum.EastWest);
++				this.mergeQuadsInternal(transparent, BufferMergeDirectionEnum.EastWest);
+ 			}
+-			
+-			
+-			// only run the second merge if the face is the top or bottom
+-			if (directionIndex == EDhDirection.UP.faceIndex 
+-				|| directionIndex == EDhDirection.DOWN.faceIndex)
++
++			// Top and bottom faces can also merge across the north/south axis.
++			if (directionIndex == EDhDirection.UP.faceIndex || directionIndex == EDhDirection.DOWN.faceIndex)
+ 			{
+-				mergeCount += mergeQuadsInternal(this.opaqueQuads, directionIndex, BufferMergeDirectionEnum.NorthSouthOrUpDown);
++				this.mergeQuadsInternal(opaque, BufferMergeDirectionEnum.NorthSouthOrUpDown);
+ 				if (this.doTransparency)
+ 				{
+-					mergeCount += mergeQuadsInternal(this.transparentQuads, directionIndex, BufferMergeDirectionEnum.NorthSouthOrUpDown);
++					this.mergeQuadsInternal(transparent, BufferMergeDirectionEnum.NorthSouthOrUpDown);
+ 				}
+ 			}
+ 		}
+-		
+-		//long postQuadsCount = this.getCurrentOpaqueQuadsCount() + this.getCurrentTransparentQuadsCount();
+-		//LOGGER.trace("Merged "+mergeCount+"/"+preQuadsCount+"("+(mergeCount / (double) preQuadsCount)+") quads");
+ 	}
+-	
++
+ 	/** Sorts by the pre-computed sort keys, equal quads keep their order */
+-	private static void sortQuads(ArrayList<BufferQuad> quads, BufferMergeDirectionEnum mergeDirection)
++	private static final int MAX_RETAINED_SORT_CAPACITY = 65536;
++	private BufferQuad[] sortQuadsScratch = new BufferQuad[0];
++	private long[] sortKeysScratch = new long[0];
++	private int[] sortOrderScratch = new int[0];
++	private void sortQuads(ArrayList<BufferQuad> quads, BufferMergeDirectionEnum mergeDirection)
+ 	{
+-		BufferQuad[] unsortedQuads = quads.toArray(new BufferQuad[0]);
+-		long[] sortKeys = new long[unsortedQuads.length];
+-		int[] sortedOrder = new int[unsortedQuads.length];
+-		for (int i = 0; i < unsortedQuads.length; i++)
++
++		final int count = quads.size();
++		final boolean eastWest = mergeDirection == BufferMergeDirectionEnum.EastWest;
++		// Many faces arrive nearly ordered from the mesh generator.
++		long previous = eastWest ? quads.get(0).sortKeyEastWest : quads.get(0).sortKeyNorthSouth;
++		int firstUnsorted = 1;
++		for (; firstUnsorted < count; firstUnsorted++)
++		{
++			BufferQuad quad = quads.get(firstUnsorted);
++			long key = eastWest ? quad.sortKeyEastWest : quad.sortKeyNorthSouth;
++			if (key < previous)
++			{
++				break;
++			}
++			previous = key;
++		}
++		if (firstUnsorted == count)
+ 		{
+-			sortKeys[i] = (mergeDirection == BufferMergeDirectionEnum.EastWest)
+-				? unsortedQuads[i].sortKeyEastWest
+-				: unsortedQuads[i].sortKeyNorthSouth;
+-			sortedOrder[i] = i;
++			return;
+ 		}
+-		
+-		LongArrays.radixSortIndirect(sortedOrder, sortKeys, true);
+-		for (int i = 0; i < unsortedQuads.length; i++)
++
++		// Stable insertion sort starts after the ordered prefix.
++		if (count <= 24)
+ 		{
+-			quads.set(i, unsortedQuads[sortedOrder[i]]);
++			for (int i = firstUnsorted; i < count; i++)
++			{
++				BufferQuad quad = quads.get(i);
++				long key = eastWest ? quad.sortKeyEastWest : quad.sortKeyNorthSouth;
++				int j = i;
++				while (j > 0) {
++					BufferQuad before = quads.get(j - 1);
++					long beforeKey = eastWest ? before.sortKeyEastWest : before.sortKeyNorthSouth;
++					if (beforeKey <= key) break;
++					quads.set(j--, before);
++				}
++				quads.set(j, quad);
++			}
++			return;
++		}
++		BufferQuad[] unsortedQuads;
++		long[] sortKeys;
++		int[] sortedOrder;
++		if (count <= MAX_RETAINED_SORT_CAPACITY) {
++			if (sortQuadsScratch.length < count) {
++				int capacity = Math.min(MAX_RETAINED_SORT_CAPACITY, Math.max(count, sortQuadsScratch.length * 2));
++				sortQuadsScratch = new BufferQuad[capacity];
++				sortKeysScratch = new long[capacity];
++				sortOrderScratch = new int[capacity];
++			}
++			unsortedQuads = sortQuadsScratch;
++			sortKeys = sortKeysScratch;
++			sortedOrder = sortOrderScratch;
++		} else {
++			unsortedQuads = new BufferQuad[count];
++			sortKeys = new long[count];
++			sortedOrder = new int[count];
++		}
++		try {
++			for (int i = 0; i < count; i++) {
++				BufferQuad quad = quads.get(i);
++				unsortedQuads[i] = quad;
++				sortKeys[i] = eastWest ? quad.sortKeyEastWest : quad.sortKeyNorthSouth;
++				sortedOrder[i] = i;
++			}
++			LongArrays.radixSortIndirect(sortedOrder, sortKeys, 0, count, true);
++			for (int i = 0; i < count; i++) quads.set(i, unsortedQuads[sortedOrder[i]]);
++		} finally {
++			Arrays.fill(unsortedQuads, 0, count, null);
+ 		}
+ 	}
+ 	
+-	/** Merges all of this builder's quads for the given directionIndex (up, down, left, etc.) in the given direction */
+-	private static long mergeQuadsInternal(ArrayList<BufferQuad>[] list, int directionIndex, BufferMergeDirectionEnum mergeDirection)
++	private void mergeQuadsInternal(ArrayList<BufferQuad> quads, BufferMergeDirectionEnum mergeDirection)
+ 	{
+-		if (list[directionIndex].size() <= 1)
++		int size = quads.size();
++		if (size <= 1)
+ 		{
+-			return 0;
++			return;
+ 		}
+-		
+-		sortQuads(list[directionIndex], mergeDirection);
+-		
+-		long mergeCount = 0;
+-		ListIterator<BufferQuad> iter = list[directionIndex].listIterator();
+-		BufferQuad currentQuad = iter.next();
+-		while (iter.hasNext())
++
++		this.sortQuads(quads, mergeDirection);
++		int write = 1;
++		BufferQuad currentQuad = quads.get(0);
++		for (int read = 1; read < size; read++)
+ 		{
+-			BufferQuad nextQuad = iter.next();
+-			
+-			if (currentQuad.tryMerge(nextQuad, mergeDirection))
+-			{
+-				// merge successful, attempt to merge the next quad
+-				mergeCount++;
+-				iter.set(null);
+-			}
+-			else
++			BufferQuad nextQuad = quads.get(read);
++			if (!currentQuad.tryMerge(nextQuad, mergeDirection))
+ 			{
+-				// merge fail, move on to the next quad
++				quads.set(write++, nextQuad);
+ 				currentQuad = nextQuad;
+ 			}
+ 		}
+-		list[directionIndex].removeIf(Objects::isNull);
+-		return mergeCount;
++		if (write < size)
++		{
++			quads.subList(write, size).clear();
++		}
+ 	}
+-	
++
+ 	//endregion
+ 	
+ 	
+@@ -448,6 +485,7 @@ public class LodQuadBuilder implements AutoCloseable
+ 		ArrayList<ByteBuffer> byteBufferList = new ArrayList<>(3);
+ 		
+ 		int byteBufferSize = getMaxBufferByteSize();
++		final int bytesPerQuad = this.vertexFormat.bytesPerVertex * 4;
+ 		
+ 		ByteBuffer buffer = null;
+ 		// the box face directions, then the model quads
+@@ -462,12 +500,12 @@ public class LodQuadBuilder implements AutoCloseable
+ 			}
+ 			
+ 			// put all the quads in this direction into the buffer
+-			for (int quadIndex = 0; quadIndex < quads.size(); quadIndex++)
++			for (int quadIndex = 0, quadCount = quads.size(); quadIndex < quadCount; quadIndex++)
+ 			{
+ 				// if this is the first iteration or the buffer is full, 
+ 				// create a new buffer
+ 				if (buffer == null 
+-					|| buffer.remaining() < this.vertexFormat.bytesPerVertex * 4)
++					|| buffer.remaining() < bytesPerQuad)
+ 				{
+ 					if ((byteBufferList.size() + 1) > checkout.getByteBufferWrapperCount())
+ 					{
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/columnViews/ColumnRenderView.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/columnViews/ColumnRenderView.java
+index 4e892d8da3209222fd851f710d62c5282a753cfc..1c880d04d9abfa4ce7dcbb1731f122d63616053f 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/columnViews/ColumnRenderView.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/columnViews/ColumnRenderView.java
+@@ -263,17 +263,25 @@ public final class ColumnRenderView implements AutoCloseable
+ 		}
+ 		else if (source.maxVerticalSliceCount != this.maxVerticalSliceCount)
+ 		{
+-			for (int i = 0; i < source.subViewCount(); i++)
++			int count = source.subViewCount();
++			for (int i = 0; i < count; i++)
+ 			{
+ 				int outputOffset = this.dataOffset + (outputDataIndexOffset * this.maxVerticalSliceCount) + (i * this.maxVerticalSliceCount);
+-				try(ColumnRenderView subView = source.subView(i, 1))
++				int inputOffset = source.dataOffset + i * source.maxVerticalSliceCount;
++				// Preserve original subview validation on exceptional input.
++				if (source.data.size() < inputOffset || source.voidData.size() < source.voidDataOffset + i)
+ 				{
+-					subView.copyTo(this.data.elements(), outputOffset, source.maxVerticalSliceCount);
+-					Arrays.fill(this.data.elements(),
+-						outputOffset + source.maxVerticalSliceCount,
+-						outputOffset + this.maxVerticalSliceCount,
+-						0);
++					try (ColumnRenderView subView = source.subView(i, 1))
++					{
++						subView.copyTo(this.data.elements(), outputOffset, source.maxVerticalSliceCount);
++					}
+ 				}
++				else
++				{
++					System.arraycopy(source.data.elements(), inputOffset, this.data.elements(), outputOffset, source.maxVerticalSliceCount);
++				}
++				Arrays.fill(this.data.elements(), outputOffset + source.maxVerticalSliceCount,
++					outputOffset + this.maxVerticalSliceCount, 0);
+ 			}
+ 		}
+ 		else
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java
+index c66b92efc17af031f2b8aa6b1571af19b0d83841..e9664b2c14d97435d20e851beb0522a198b7d49e 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java
+@@ -64,7 +64,7 @@ public class FullDataToRenderDataTransformer
+ 	private static final LongOpenHashSet BROKEN_POS_SET = new LongOpenHashSet();
+ 	private static final PhantomArrayListPool ARRAY_LIST_POOL = new PhantomArrayListPool("Data Transformer");
+ 	
+-	private static HashSet<IBlockStateWrapper> snowLayerBlockStates = null;
++	private static volatile HashSet<IBlockStateWrapper> snowLayerBlockStates = null;
+ 	
+ 	
+ 	
+@@ -174,40 +174,24 @@ public class FullDataToRenderDataTransformer
+ 	@Nullable
+ 	private static IBlockStateWrapper getBlockAtY(FullDataSourceV2 fullDataSource, LongArrayList fullDataColumn, int blockY)
+ 	{
+-		// the column is sorted top down
+-		int low = 0;
+-		int high = fullDataColumn.size() - 1;
+-		while (low <= high)
+-		{
+-			int middle = (low + high) >>> 1;
+-			long fullData = fullDataColumn.getLong(middle);
+-			int bottomY = FullDataPointUtil.getBottomY(fullData);
+-			if (blockY < bottomY)
+-			{
+-				// below this point
+-				low = middle + 1;
+-			}
+-			else if (blockY >= bottomY + FullDataPointUtil.getHeight(fullData))
+-			{
+-				// above this point
+-				high = middle - 1;
+-			}
+-			else
+-			{
+-				try
+-				{
+-					return fullDataSource.mapping.getBlockStateWrapper(FullDataPointUtil.getId(fullData));
+-				}
+-				catch (IndexOutOfBoundsException ignore)
+-				{
+-					// broken mappings are logged during color resolution
+-					return null;
+-				}
+-			}
++		int index = FullDataPointUtil.findFirstBottomAtOrBelow(fullDataColumn, blockY);
++		return getBlockAtIndex(fullDataSource, fullDataColumn, index, blockY);
++	}
++
++	@Nullable
++	private static IBlockStateWrapper getBlockAtIndex(FullDataSourceV2 source, LongArrayList column, int index, int y)
++	{
++		if (index < 0) return null;
++		long data = column.getLong(index);
++		if (y >= FullDataPointUtil.getBottomY(data) + FullDataPointUtil.getHeight(data)) return null;
++		try {
++			return source.mapping.getBlockStateWrapper(FullDataPointUtil.getId(data));
++		} catch (IndexOutOfBoundsException ignore) {
++			return null;
+ 		}
+-		return null;
+ 	}
+ 	
++
+ 	/** The brightest sky light from the see-through blocks next to this block */
+ 	private static int getSideSkyLight(FullDataSourceV2 fullDataSource, IBlockStateWrapper block, int blockX, int blockZ, int blockY)
+ 	{
+@@ -224,23 +208,16 @@ public class FullDataToRenderDataTransformer
+ 			}
+ 			
+ 			LongArrayList adjColumn = fullDataSource.tryGetColumnAtRelPos(relX + direction.normal.x, relZ + direction.normal.z);
+-			IBlockStateWrapper adjBlock = (adjColumn != null) ? getBlockAtY(fullDataSource, adjColumn, blockY) : null;
++			int adjIndex = adjColumn == null ? -1 : FullDataPointUtil.findFirstBottomAtOrBelow(adjColumn, blockY);
++			IBlockStateWrapper adjBlock = adjIndex < 0 ? null : getBlockAtIndex(fullDataSource, adjColumn, adjIndex, blockY);
+ 			if (adjBlock == null
+ 				|| adjBlock.getOpacity() != LodUtil.BLOCK_FULLY_TRANSPARENT)
+ 			{
+ 				continue;
+ 			}
+ 			
+-			// the column is sorted top down
+-			for (int i = 0; i < adjColumn.size(); i++)
+-			{
+-				long adjData = adjColumn.getLong(i);
+-				if (FullDataPointUtil.getBottomY(adjData) <= blockY)
+-				{
+-					brightestLight = Math.max(brightestLight, FullDataPointUtil.getSkyLight(adjData) - 1);
+-					break;
+-				}
+-			}
++			brightestLight = Math.max(brightestLight, FullDataPointUtil.getSkyLight(adjColumn.getLong(adjIndex)) - 1);
++			if (brightestLight >= LodUtil.MAX_MC_LIGHT - 1) break;
+ 		}
+ 		return brightestLight;
+ 	}
+@@ -331,14 +308,11 @@ public class FullDataToRenderDataTransformer
+ 			// liquids default to full, everything else has no liquid
+ 			int fluidAmount = RenderDataPointUtil.isFluid(renderData) ? LodUtil.MAX_FLUID_AMOUNT : LodUtil.NO_FLUID_AMOUNT;
+ 			boolean waterlogged = false;
+-			for (int fullIndex = 0; fullIndex < fullDataColumn.size(); fullIndex++)
++			int fullIndex = FullDataPointUtil.findFirstBottomAtOrBelow(fullDataColumn, topBlockY);
++			if (fullIndex >= 0)
+ 			{
+ 				long fullData = fullDataColumn.getLong(fullIndex);
+ 				int bottomY = FullDataPointUtil.getBottomY(fullData);
+-				if (bottomY > topBlockY)
+-				{
+-					continue;
+-				}
+ 				
+ 				if (topBlockY < bottomY + FullDataPointUtil.getHeight(fullData))
+ 				{
+@@ -396,7 +370,6 @@ public class FullDataToRenderDataTransformer
+ 				
+ 				// when no data point contains the top block (IE merged across an air gap)
+ 				// the data point renders flat
+-				break;
+ 			}
+ 			
+ 			columnSource.setDataPointAttributes(sourceRelX, sourceRelZ, renderIndex, setId, fluidAmount, waterlogged);
+@@ -478,7 +451,7 @@ public class FullDataToRenderDataTransformer
+ 		// build snow block cache if needed
+ 		if (snowLayerBlockStates == null)
+ 		{
+-			snowLayerBlockStates = new HashSet<>();
++			HashSet<IBlockStateWrapper> newSnowStates = new HashSet<>();
+ 			
+ 			// 1.13+ uses "minecraft:snow" for the layer block,
+ 			// 1.12.2 and older use "minecraft:snow_layer" ("minecraft:snow" is only the full block).
+@@ -495,10 +468,11 @@ public class FullDataToRenderDataTransformer
+ 					// (the full snow block on 1.12.2), which must not be treated as a layer
+ 					if (wrapper.getSerialString().contains("layers"))
+ 					{
+-						snowLayerBlockStates.add(wrapper);
++						newSnowStates.add(wrapper);
+ 					}
+ 				}
+ 			}
++			snowLayerBlockStates = newSnowStates;
+ 		}
+ 		
+ 		int caveCullingMaxY = Config.Client.Advanced.Graphics.Culling.caveCullingHeight.get() - levelWrapper.getMinHeight();
+@@ -539,9 +513,11 @@ public class FullDataToRenderDataTransformer
+ 		mutableBlockPos.setZ(blockZ);
+ 		
+ 		// goes from the top down
+-		for (int fullDataIndex = 0; fullDataIndex < fullColumnData.size(); fullDataIndex++)
++		final long[] fullColumnElements = fullColumnData.elements();
++		final int fullColumnSize = fullColumnData.size();
++		for (int fullDataIndex = 0; fullDataIndex < fullColumnSize; fullDataIndex++)
+ 		{
+-			long fullData = fullColumnData.getLong(fullDataIndex);
++			long fullData = fullColumnElements[fullDataIndex];
+ 			
+ 			int bottomY = FullDataPointUtil.getBottomY(fullData);
+ 			int blockHeight = FullDataPointUtil.getHeight(fullData);
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/RenderDataPointReducingList.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/RenderDataPointReducingList.java
+index dd9f88607b28382896083ca25278204de2517ca8..bc78fe26829e31954c834d2bb5a39a561ecea1d3 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/RenderDataPointReducingList.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/RenderDataPointReducingList.java
+@@ -138,6 +138,9 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 	public void populate(ColumnRenderView view, LongPredicate isModel)
+ 	{
+ 		int size = view.size;
++		// A pooled reducer may have held a previous non-empty column.
++		this.setSizeWithAir(0);
++		this.setSizeWithoutAir(0);
+ 		if (size == 0) 
+ 		{
+ 			this.setLowest(NULL);
+@@ -162,7 +165,7 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 		int arrayCapacity = (size << 1) - 1;
+ 		this.sortingArray = this.pooledArraysCheckout.getShortArray(0, arrayCapacity);
+ 		this.links = this.pooledArraysCheckout.getLongArray(0, arrayCapacity);
+-		java.util.Arrays.fill(this.links.elements(), DEFAULT_LINKS);
++		java.util.Arrays.fill(this.links.elements(), 0, arrayCapacity, DEFAULT_LINKS);
+ 		this.data = this.pooledArraysCheckout.getLongArray(1, arrayCapacity);
+ 		this.isModelByIndex = this.pooledArraysCheckout.getByteArray(0, arrayCapacity);
+ 		
+@@ -490,6 +493,10 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 	@VisibleForTesting
+ 	public void sortBySize(int size) 
+ 	{
++		// Only skip when strictly increasing: equal keys retain upstream quicksort tie behavior.
++		int sorted = 1;
++		while (sorted < size && this.sortBySizeComparator(sorted - 1, sorted) < 0) sorted++;
++		if (sorted >= size) return;
+ 		it.unimi.dsi.fastutil.Arrays.quickSort(
+ 			0, size,
+ 			this::sortBySizeComparator,
+@@ -499,10 +506,12 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 	// class methods to try reducing GC pressure vs in-line lambdas
+ 	private int sortBySizeComparator(int index1, int index2)
+ 	{
+-		return Integer.compare(
+-			this.getSize(this.getSortingIndex(index1)),
+-			this.getSize(this.getSortingIndex(index2))
+-		);
++		short[] order = this.sortingArray.elements();
++		long[] values = this.data.elements();
++		long a = values[Short.toUnsignedInt(order[index1])];
++		long b = values[Short.toUnsignedInt(order[index2])];
++		return Integer.compare(RenderDataPointUtil.getYMax(a) - RenderDataPointUtil.getYMin(a),
++				RenderDataPointUtil.getYMax(b) - RenderDataPointUtil.getYMin(b));
+ 	}
+ 	private void sortBySizeSwapper(int index1, int index2) { ShortArrays.swap(this.sortingArray.elements(), index1, index2); }
+ 	
+@@ -513,6 +522,10 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 	@VisibleForTesting
+ 	public void sortByPosition(int size) 
+ 	{
++		// Only skip when strictly increasing: equal keys retain upstream quicksort tie behavior.
++		int sorted = 1;
++		while (sorted < size && this.sortByPositionComparator(sorted - 1, sorted) < 0) sorted++;
++		if (sorted >= size) return;
+ 		it.unimi.dsi.fastutil.Arrays.quickSort(
+ 			0, size,
+ 			this::sortByPositionComparator,
+@@ -522,10 +535,10 @@ public class RenderDataPointReducingList extends AbstractPhantomArrayList
+ 	// class methods to try reducing GC pressure vs in-line lambdas
+ 	private int sortByPositionComparator(int index1, int index2)
+ 	{
+-		return Integer.compare(
+-			this.getMinY(this.getSortingIndex(index1)),
+-			this.getMinY(this.getSortingIndex(index2))
+-		);
++		short[] order = this.sortingArray.elements();
++		long[] values = this.data.elements();
++		return Integer.compare(RenderDataPointUtil.getYMin(values[Short.toUnsignedInt(order[index1])]),
++				RenderDataPointUtil.getYMin(values[Short.toUnsignedInt(order[index2])]));
+ 	}
+ 	private void sortByPositionSwapper(int index1, int index2) { ShortArrays.swap(this.sortingArray.elements(), index1, index2); }
+ 	

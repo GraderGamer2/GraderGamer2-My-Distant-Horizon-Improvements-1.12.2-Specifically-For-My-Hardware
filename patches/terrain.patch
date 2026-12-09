@@ -1,0 +1,1278 @@
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/BlockBiomeWrapperPair.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/BlockBiomeWrapperPair.java
+index e868524677d9163f43a79836eb95d93a3e418a38..a0df559a81c5b505fdce7a73378c7c24d33c7630 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/BlockBiomeWrapperPair.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/BlockBiomeWrapperPair.java
+@@ -25,8 +25,8 @@ public class BlockBiomeWrapperPair
+ 	public final IBlockStateWrapper blockState;
+ 	
+ 	private int hashCode = 0;
+-	private boolean hashGenerated = false;
+-	private String serialString = null;
++	private volatile boolean hashGenerated = false;
++	private volatile String serialString = null;
+ 	
+ 	
+ 	
+@@ -122,8 +122,8 @@ public class BlockBiomeWrapperPair
+ 		}
+ 		
+ 		BlockBiomeWrapperPair other = (BlockBiomeWrapperPair) otherObj;
+-		return other.biome.getSerialString().equals(this.biome.getSerialString())
+-				&& other.blockState.getSerialString().equals(this.blockState.getSerialString());
++		return (other.biome == this.biome || other.biome.getSerialString().equals(this.biome.getSerialString()))
++				&& (other.blockState == this.blockState || other.blockState.getSerialString().equals(this.blockState.getSerialString()));
+ 	}
+ 	
+ 	@Override
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java
+index 56b7fab5fb9f8f89c0651157b9ce19d5b1995c3f..4441c1aee77715e23e175aee15c7725cd72971d6 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java
+@@ -83,6 +83,32 @@ public class FullDataPointIdMap
+ 	//region
+ 	
+ 	public FullDataPointIdMap(long pos) { this.pos = pos; }
++
++	/** Scoped to one exclusive, append-only terrain import; never retained across map clears.
++	 * Identity-only hits; equal but distinct wrappers take the existing full lookup path. */
++	public static final class ImportLookup
++	{
++		private final FullDataPointIdMap mapping;
++		private final IBiomeWrapper[] biomes = new IBiomeWrapper[64];
++		private final IBlockStateWrapper[] blocks = new IBlockStateWrapper[64];
++		private final int[] ids = new int[64];
++
++		public ImportLookup(FullDataPointIdMap mapping) { this.mapping = mapping; }
++
++		public int resolve(IBiomeWrapper biome, IBlockStateWrapper block)
++		{
++			if (biome == null || block == null)
++				return this.mapping.addIfNotPresentAndGetId(biome, block);
++			int slot = (System.identityHashCode(biome) * 31 + System.identityHashCode(block)) & 63;
++			if (this.biomes[slot] == biome && this.blocks[slot] == block)
++				return this.ids[slot];
++			int id = this.mapping.addIfNotPresentAndGetId(biome, block);
++			this.ids[slot] = id;
++			this.biomes[slot] = biome;
++			this.blocks[slot] = block;
++			return id;
++		}
++	}
+ 	
+ 	//endregion
+ 	
+@@ -166,6 +192,10 @@ public class FullDataPointIdMap
+ 		});
+ 	}
+ 	
++	/** Copies one palette entry and returns its ID in the destination palette. */
++	public int copyEntryTo(int id, FullDataPointIdMap destination)
++	{ return destination.addIfNotPresentAndGetId(this.getEntry(id)); }
++
+ 	/**
+ 	 * Adds every {@link BlockBiomeWrapperPair} from inputMap into this map. <br>
+ 	 * Allows duplicate entries. <br><br>
+@@ -242,7 +272,7 @@ public class FullDataPointIdMap
+ 		outputStream.writeInt(this.blockBiomePairList.size());
+ 		
+ 		// only used when debugging
+-		HashMap<String, BlockBiomeWrapperPair> dataPointEntryBySerialization = new HashMap<>();
++		HashMap<String, BlockBiomeWrapperPair> dataPointEntryBySerialization = RUN_SERIALIZATION_DUPLICATE_VALIDATION ? new HashMap<>() : null;
+ 		
+ 		for (BlockBiomeWrapperPair pair : this.blockBiomePairList)
+ 		{
+@@ -278,10 +308,11 @@ public class FullDataPointIdMap
+ 		map.clear(pos);
+ 		
+ 		// only used when debugging
+-		HashMap<String, BlockBiomeWrapperPair> dataPointEntryBySerialization = new HashMap<>();
++		HashMap<String, BlockBiomeWrapperPair> dataPointEntryBySerialization = RUN_SERIALIZATION_DUPLICATE_VALIDATION ? new HashMap<>() : null;
+ 		
+-		try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutCharArrays(3))
++		try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutCharArrays(1))
+ 		{
++			byte[] utfScratch = new byte[256];
+ 			for (int i = 0; i < entityCount; i++)
+ 			{
+ 				// necessary to prevent issues with deserializing objects after the level has been closed
+@@ -293,22 +324,17 @@ public class FullDataPointIdMap
+ 				int length = inputStream.readUnsignedShort();
+ 				
+ 				CharArrayList fullCharList = checkout.getCharArray(0, length);
+-				CharArrayList biomeCharList = checkout.getCharArray(1, length);
+-				CharArrayList blockCharList = checkout.getCharArray(2, length);
+-				
+-				// parse the full UTF string
+-				for (int stringIndex = 0; stringIndex < length; stringIndex++)
+-				{
+-					byte b = inputStream.readByte();
+-					char c = (char) (b & 0xFF);
+-					fullCharList.set(stringIndex, c);
+-				}
+-				splitCharArray(fullCharList, biomeCharList, blockCharList);
+-				
+-				String biomeString = StringPool.INSTANCE.getPooledString(biomeCharList);
++				if (utfScratch.length < length)
++					utfScratch = new byte[Math.min(65535, Math.max(length, utfScratch.length * 2))];
++				// Preserve upstream unsigned-byte-to-char semantics and exact input length.
++				inputStream.readFully(utfScratch, 0, length);
++				widenMappingBytes(utfScratch, fullCharList.elements(), length);
++				int separatorStart = findSeparatorStart(fullCharList);
++				int blockStart = Math.min(length, separatorStart + BLOCK_STATE_SEPARATOR_STRING.length());
++				String biomeString = StringPool.INSTANCE.getPooledString(fullCharList, 0, separatorStart);
+ 				IBiomeWrapper biome = WRAPPER_FACTORY.deserializeBiomeWrapperOrGetDefault(biomeString, levelWrapper);
+ 				
+-				String blockStateString = StringPool.INSTANCE.getPooledString(blockCharList);
++				String blockStateString = StringPool.INSTANCE.getPooledString(fullCharList, blockStart, length - blockStart);
+ 				IBlockStateWrapper blockState = WRAPPER_FACTORY.deserializeBlockStateWrapperOrGetDefault(blockStateString, levelWrapper);
+ 				
+ 				BlockBiomeWrapperPair newPair = BlockBiomeWrapperPair.get(blockState, biome);
+@@ -337,14 +363,13 @@ public class FullDataPointIdMap
+ 			LodUtil.assertNotReach("ID maps failed to deserialize for pos: ["+ DhSectionPos.toString(pos)+"], incorrect entity count. Expected count ["+entityCount+"], actual count ["+map.size()+"]");
+ 		}
+ 	}
+-	/**
+-	 * Splits up the given input {@link CharArrayList} into the
+-	 * necessary biome and blockstate lists based on the location of
+-	 * {@link FullDataPointIdMap#BLOCK_STATE_SEPARATOR_STRING}
+-	 */
+-	private static void splitCharArray(
+-		CharArrayList input,
+-		CharArrayList biomeString, CharArrayList blockString) throws DataCorruptedException
++	private static void widenMappingBytes(byte[] input, char[] output, int length)
++	{
++		for (int i = 0; i < length; i++) output[i] = (char) (input[i] & 255);
++	}
++
++	/** Find the separator using the original matching rules. */
++	private static int findSeparatorStart(CharArrayList input) throws DataCorruptedException
+ 	{
+ 		boolean separatorFound = false;
+ 		
+@@ -382,19 +407,7 @@ public class FullDataPointIdMap
+ 			throw new DataCorruptedException("Failed to deserialize BiomeBlockStateEntry ["+input.toString()+"], unable to find separator.");
+ 		}
+ 		
+-		biomeString.clear();
+-		for (int i = 0; i < foundStartIndex; i++)
+-		{
+-			biomeString.push(input.getChar(i));
+-		}
+-		
+-		blockString.clear();
+-		for (int i = foundStartIndex + FullDataPointIdMap.BLOCK_STATE_SEPARATOR_STRING.length();
+-			i < input.size();
+-			i++)
+-		{
+-			blockString.push(input.getChar(i));
+-		}
++		return foundStartIndex;
+ 	}
+ 	
+ 	//endregion
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
+index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659da13e878 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
+@@ -50,6 +50,7 @@ import org.jetbrains.annotations.Nullable;
+ 
+ import java.util.ArrayList;
+ import java.util.Arrays;
++import java.util.BitSet;
+ import java.util.List;
+ 
+ /**
+@@ -469,107 +470,79 @@ public class FullDataSourceV2
+ 			throw new IllegalArgumentException("Both data sources must have the same detail level. Expected ["+ DhSectionPos.getDetailLevel(this.pos)+"], received ["+ DhSectionPos.getDetailLevel(inputDataSource.pos)+"].");
+ 		}
+ 		
+-		// copy over everything from the input data source into this one
+-		// provided there is data to copy and the world generation step is the same or more complete
+ 		boolean dataChanged = false;
+-		for (int x = 0; x < WIDTH; x++)
++		for (int index = 0; index < this.dataPoints.length; index++)
+ 		{
+-			for (int z = 0; z < WIDTH; z++)
++			LongArrayList incoming = inputDataSource.dataPoints[index];
++			if (incoming == null)
+ 			{
+-				int recipientIndex = relativePosToIndex(x, z);
+-				LongArrayList inputDataArray = inputDataSource.dataPoints[recipientIndex];
+-				if (inputDataArray == null)
+-				{
+-					continue;
+-				}
+-				
+-				
+-				
+-				byte thisGenState = this.columnGenerationSteps.getByte(recipientIndex);
+-				byte inputGenState = inputDataSource.columnGenerationSteps.getByte(recipientIndex);
+-				
+-				
+-				// determine if this column should be updated
+-				boolean genStateAllowsUpdating = false;
+-				// if the input is downsampled, we only want to replace empty or downsampled values
+-				if (inputGenState == EDhApiWorldGenerationStep.DOWN_SAMPLED.value
+-					&&
+-					(
+-						thisGenState == EDhApiWorldGenerationStep.EMPTY.value
+-						|| thisGenState == EDhApiWorldGenerationStep.DOWN_SAMPLED.value
+-					))
+-				{
+-					genStateAllowsUpdating = true;
+-				}
+-				// if the input is any other non-empty value,
+-				// replace anything that is less-complete
+-				else if (inputGenState != EDhApiWorldGenerationStep.EMPTY.value
+-					&& thisGenState <= inputGenState)
+-				{
+-					// don't apply less-complete generation data
+-					genStateAllowsUpdating = true;
+-				}
+-				
+-				if (!genStateAllowsUpdating)
++				continue;
++			}
++
++			byte currentStep = this.columnGenerationSteps.getByte(index);
++			byte incomingStep = inputDataSource.columnGenerationSteps.getByte(index);
++			if (incomingStep == EDhApiWorldGenerationStep.DOWN_SAMPLED.value)
++			{
++				if (currentStep != EDhApiWorldGenerationStep.EMPTY.value
++						&& currentStep != EDhApiWorldGenerationStep.DOWN_SAMPLED.value)
+ 				{
+ 					continue;
+ 				}
+-				
+-				
+-				
+-				// check if the data changed
+-				if (this.dataPoints[recipientIndex] == null)
+-				{
+-					// no data was present previously
+-					this.dataPoints[recipientIndex] = new LongArrayList(inputDataArray);
+-					dataChanged = true;
+-				}
+-				else if (this.dataPoints[recipientIndex].size() != inputDataArray.size())
+-				{
+-					// data is present, but the size is different
+-					dataChanged = true;
+-				}
+-				
+-				if (!dataChanged)
+-				{
+-					// some old data existed with the same length,
+-					// we'll have to compare each datapoint.
+-					// Doing a hash check has too high a chance of showing
+-					// different data as the same.
+-					LongArrayList oldDataList = this.dataPoints[recipientIndex];
+-					for (int i = 0; i < oldDataList.size(); i++)
+-					{
+-						long oldDatapoint = oldDataList.getLong(i);
+-						long newDatapoint = inputDataArray.getLong(i);
+-						if (oldDatapoint != newDatapoint)
+-						{
+-							dataChanged = true;
+-							break;
+-						}
+-					}
+-				}
+-				
+-				// copy over the new data, this is necessary to prevent remapping issues
+-				this.dataPoints[recipientIndex].clear();
+-				this.dataPoints[recipientIndex].addAll(inputDataArray);
+-				this.remapDataColumn(recipientIndex, remappedIds);
+-				
+-				if (RUN_DATA_ORDER_VALIDATION)
+-				{
+-					throwIfDataColumnInWrongOrder(inputDataSource.pos, this.dataPoints[recipientIndex]);
+-				}
+-				
+-				
+-				this.columnGenerationSteps.set(recipientIndex, inputGenState);
+-				// always overwrite the compression mode since we're replacing this column
+-				this.columnWorldCompressionMode.set(recipientIndex, inputDataSource.columnWorldCompressionMode.getByte(recipientIndex));
+-				this.isEmpty = false;
+ 			}
++			else if (incomingStep == EDhApiWorldGenerationStep.EMPTY.value || currentStep > incomingStep)
++			{
++				continue;
++			}
++
++			byte compressionMode = inputDataSource.columnWorldCompressionMode.getByte(index);
++			dataChanged |= this.replaceColumn(index, incoming, remappedIds);
++			dataChanged |= currentStep != incomingStep || this.columnWorldCompressionMode.getByte(index) != compressionMode;
++
++			if (RUN_DATA_ORDER_VALIDATION)
++			{
++				throwIfDataColumnInWrongOrder(inputDataSource.pos, this.dataPoints[index]);
++			}
++
++			this.columnGenerationSteps.set(index, incomingStep);
++			this.columnWorldCompressionMode.set(index, compressionMode);
++			this.isEmpty = false;
+ 		}
+-		
++
+ 		return dataChanged;
+ 	}
+-	
++
++	/** Copies a column into this data source and compares it in the recipient's palette. */
++	private boolean replaceColumn(int index, LongArrayList incoming, int[] remappedIds)
++	{
++		LongArrayList current = this.dataPoints[index];
++		int size = incoming.size();
++		long[] incomingValues = incoming.elements();
++		if (current == null || current == incoming)
++		{
++			this.dataPoints[index] = new LongArrayList(size);
++			this.dataPoints[index].addElements(0, incomingValues, 0, size);
++			remapColumn(this.dataPoints[index], remappedIds);
++			return current == null || !samePackedColumns(current, this.dataPoints[index]);
++		}
++		if (current.size() != size)
++		{
++			current.clear();
++			current.addElements(0, incomingValues, 0, size);
++			remapColumn(current, remappedIds);
++			return true;
++		}
++
++		boolean changed = false;
++		long[] currentValues = current.elements();
++		for (int i = 0; i < size; i++)
++		{
++			long replacement = FullDataPointUtil.remap(remappedIds, incomingValues[i]);
++			changed |= currentValues[i] != replacement;
++			currentValues[i] = replacement;
++		}
++		return changed;
++	}
++
+ 	private boolean updateFromOneBelowDetailLevel(FullDataSourceV2 inputDataSource, int[] remappedIds)
+ 	{
+ 		if (DhSectionPos.getDetailLevel(inputDataSource.pos) + 1 != DhSectionPos.getDetailLevel(this.pos))
+@@ -593,6 +566,7 @@ public class FullDataSourceV2
+ 		// merge the input's data points
+ 		// into this data source's
+ 		boolean dataChanged = false;
++		MergeScratch scratch = new MergeScratch();
+ 		for (int x = 0; x < WIDTH; x += 2)
+ 		{
+ 			for (int z = 0; z < WIDTH; z += 2)
+@@ -602,62 +576,25 @@ public class FullDataSourceV2
+ 				int recipientIndex = relativePosToIndex(recipientX, recipientZ);
+ 				
+ 				
+-				// world gen //
+ 				byte inputGenStep = determineMinWorldGenStepForTwoByTwoColumn(inputDataSource.columnGenerationSteps, x, z);
+-				this.columnGenerationSteps.set(recipientIndex, inputGenStep);
+-				
+-				
+-				// world compression //
+-				byte worldCompressionMode = determineHighestWorldCompressionForTwoByTwoColumn(inputDataSource.columnWorldCompressionMode, x, z);
+-				this.columnWorldCompressionMode.set(recipientIndex, worldCompressionMode);
+-				
+-				
+-				
+-				// data points //
+-				LongArrayList mergedInputDataArray = mergeInputTwoByTwoDataColumn(inputDataSource, x, z);
+-				
+-				// check if the data changed
+-				if (this.dataPoints[recipientIndex] == null)
++				byte compressionMode = determineHighestWorldCompressionForTwoByTwoColumn(inputDataSource.columnWorldCompressionMode, x, z);
++				dataChanged |= this.columnGenerationSteps.set(recipientIndex, inputGenStep) != inputGenStep;
++				dataChanged |= this.columnWorldCompressionMode.set(recipientIndex, compressionMode) != compressionMode;
++
++				LongArrayList merged = mergeInputTwoByTwoDataColumn(inputDataSource, x, z, scratch);
++				remapColumn(merged, remappedIds);
++				if (RUN_DATA_ORDER_VALIDATION)
+ 				{
+-					// no data was present previously
+-					dataChanged = true;
++					throwIfDataColumnInWrongOrder(inputDataSource.pos, merged);
+ 				}
+-				else if (this.dataPoints[recipientIndex].size() != mergedInputDataArray.size())
++
++				LongArrayList current = this.dataPoints[recipientIndex];
++				if (current == null || !samePackedColumns(current, merged))
+ 				{
+-					// data is present, but the size is different
++					this.dataPoints[recipientIndex] = merged;
+ 					dataChanged = true;
+ 				}
+-				
+-				if (!dataChanged)
+-				{
+-					// some old data existed with the same length,
+-					// we'll have to compare each datapoint.
+-					// Doing a hash check has too high a chance of showing
+-					// different data as the same.
+-					LongArrayList oldDataList = this.dataPoints[recipientIndex];
+-					for (int i = 0; i < oldDataList.size(); i++)
+-					{
+-						long oldDatapoint = oldDataList.getLong(i);
+-						long newDatapoint = mergedInputDataArray.getLong(i);
+-						if (oldDatapoint != newDatapoint)
+-						{
+-							dataChanged = true;
+-							break;
+-						}
+-					}
+-				}
+-				
+-				this.dataPoints[recipientIndex] = mergedInputDataArray;
+-				// copy over the new data, this is necessary to prevent remapping issues
+-				this.remapDataColumn(recipientIndex, remappedIds);
+-				
+-				if (RUN_DATA_ORDER_VALIDATION)
+-				{
+-					throwIfDataColumnInWrongOrder(inputDataSource.pos, this.dataPoints[recipientIndex]);
+-				}
+-				
+-				
+-				
++
+ 				this.isEmpty = false;
+ 			}
+ 		}
+@@ -701,7 +638,45 @@ public class FullDataSourceV2
+ 		}
+ 		return minWorldGenStepValue;
+ 	}
+-	private static LongArrayList mergeInputTwoByTwoDataColumn(FullDataSourceV2 inputDataSource, int x, int z)
++	/** Packed bottom Y and height are non-negative, so a bitset gives sorted unique boundaries. */
++	private static final class MergeScratch {
++		final LongArrayList[] columns = new LongArrayList[4];
++		final int[] indices = new int[4], ids = new int[4], blockLights = new int[4], skyLights = new int[4];
++		final BitSet boundaries = new BitSet();
++		final IntArrayList transitions = new IntArrayList();
++		// Scoped to one parent update, whose input mapping remains unchanged.
++		final int[] airKeys = new int[64];
++		final byte[] airValues = new byte[64];
++		boolean isAir(FullDataPointIdMap mapping, int id) {
++			int slot = id & 63;
++			byte classification = airValues[slot];
++			if (classification != 0 && airKeys[slot] == id) return classification == 1;
++			boolean air = mapping.getBlockStateWrapper(id).isAir();
++			airKeys[slot] = id;
++			airValues[slot] = (byte) (air ? 1 : 2);
++			return air;
++		}
++	}
++	private static IntArrayList collectYTransitions(LongArrayList[] columns, BitSet boundaries, IntArrayList result)
++	{
++		boundaries.clear();
++		result.clear();
++		for (LongArrayList column : columns) {
++			if (column == null) continue;
++			long[] values = column.elements();
++			for (int i = 0, n = column.size(); i < n; i++) {
++				long value = values[i];
++				int bottom = FullDataPointUtil.getBottomY(value);
++				boundaries.set(bottom);
++				boundaries.set(bottom + FullDataPointUtil.getHeight(value));
++			}
++		}
++		result.ensureCapacity(boundaries.cardinality());
++		for (int y = boundaries.nextSetBit(0); y >= 0; y = boundaries.nextSetBit(y + 1))
++			result.add(y);
++		return result;
++	}
++	private static LongArrayList mergeInputTwoByTwoDataColumn(FullDataSourceV2 inputDataSource, int x, int z, MergeScratch scratch)
+ 	{
+ 		LongArrayList newColumnList = new LongArrayList();
+ 		
+@@ -710,7 +685,7 @@ public class FullDataSourceV2
+ 		// get the 4 input columns //
+ 		//=========================//
+ 		
+-		LongArrayList[] inputColumns = new LongArrayList[4];
++		LongArrayList[] inputColumns = scratch.columns;
+ 		int colIndex = 0;
+ 		for (int inputX = x; inputX < x + 2; inputX++)
+ 		{
+@@ -731,45 +706,12 @@ public class FullDataSourceV2
+ 		// find all y levels where changes happen //
+ 		//========================================//
+ 		
+-		IntArrayList yTransitions = new IntArrayList();
+-		for (int i = 0; i < 4; i++)
+-		{
+-			if (inputColumns[i] == null 
+-				|| inputColumns[i].isEmpty())
+-			{
+-				continue;
+-			}
+-			
+-			for (int j = 0; j < inputColumns[i].size(); j++)
+-			{
+-				long datapoint = inputColumns[i].getLong(j);
+-				int minY = FullDataPointUtil.getBottomY(datapoint);
+-				int maxY = minY + FullDataPointUtil.getHeight(datapoint);
+-				
+-				if (!yTransitions.contains(minY))
+-				{
+-					yTransitions.add(minY);
+-				}
+-				
+-				if (!yTransitions.contains(maxY))
+-				{
+-					yTransitions.add(maxY);
+-				}
+-			}
+-		}
+-		
+-		// can happen if the columns are empty
+-		if (yTransitions.isEmpty())
+-		{
+-			return newColumnList;
+-		}
+-		
+-		// sort the transitions from bottom to top
+-		yTransitions.sort(null);
+-		
++		IntArrayList yTransitions = collectYTransitions(inputColumns, scratch.boundaries, scratch.transitions);
++		if (yTransitions.isEmpty()) return newColumnList;
++
+ 		// create index trackers for each column, 
+ 		// starting with the top-most datapoint
+-		int[] currentIndices = new int[4];
++		int[] currentIndices = scratch.indices;
+ 		for (int i = 0; i < 4; i++)
+ 		{
+ 			if (inputColumns[i] != null 
+@@ -795,14 +737,16 @@ public class FullDataSourceV2
+ 		int currentMinY = yTransitions.getInt(0);
+ 		int accumulatedHeight = 0;
+ 		
+-		int[] mergeIds = new int[4];
+-		int[] mergeBlockLights = new int[4];
+-		int[] mergeSkyLights = new int[4];
++		int[] mergeIds = scratch.ids;
++		int[] mergeBlockLights = scratch.blockLights;
++		int[] mergeSkyLights = scratch.skyLights;
+ 		
+-		for (int yIndex = 0; yIndex < yTransitions.size() - 1; yIndex++)
++		final int transitionCount = yTransitions.size();
++		final int[] transitionValues = yTransitions.elements();
++		for (int yIndex = 0; yIndex < transitionCount - 1; yIndex++)
+ 		{
+-			int sliceMinY = yTransitions.getInt(yIndex);
+-			int sliceMaxY = yTransitions.getInt(yIndex + 1);
++			int sliceMinY = transitionValues[yIndex];
++			int sliceMaxY = transitionValues[yIndex + 1];
+ 			int sliceHeight = sliceMaxY - sliceMinY;
+ 			
+ 			// Sample at the midpoint of this slice
+@@ -831,7 +775,7 @@ public class FullDataSourceV2
+ 				// move the index down if we've passed the current datapoint
+ 				while (currentIndices[i] >= 0)
+ 				{
+-					long datapoint = column.getLong(currentIndices[i]);
++					long datapoint = column.elements()[currentIndices[i]];
+ 					int inputMinY = FullDataPointUtil.getBottomY(datapoint);
+ 					int inputMaxY = inputMinY + FullDataPointUtil.getHeight(datapoint);
+ 					
+@@ -860,14 +804,15 @@ public class FullDataSourceV2
+ 			
+ 			
+ 			// Determine merged values for this slice
+-			int id = determineMostCommonValueInColumnSlice(mergeIds, inputDataSource.mapping);
++			int id = determineMostCommonValueInColumnSlice(mergeIds, inputDataSource.mapping, scratch);
+ 			
+ 			// Only average light from sub-columns that match the winning ID.
+ 			// Otherwise light from an outvoted block (ie: surface water) can bleed
+ 			// into the merged datapoint (ie: sand under the water),
+ 			// causing incorrect bright spots.
+-			byte blockLight = (byte) determineAverageValueInColumnSliceWithId(mergeBlockLights, mergeIds, id);
+-			byte skyLight = (byte) determineAverageValueInColumnSliceWithId(mergeSkyLights, mergeIds, id);
++			int packedLights = averageLightsForWinningId(mergeBlockLights, mergeSkyLights, mergeIds, id);
++			byte blockLight = (byte) (packedLights >>> 8);
++			byte skyLight = (byte) packedLights;
+ 			
+ 			
+ 			// Check if we need to start a new datapoint
+@@ -930,21 +875,27 @@ public class FullDataSourceV2
+ 		
+ 		return newColumnList;
+ 	}
+-	/**
+-	 * Only update the ID once it's been added to this data source.
+-	 * Updating the incoming data source will cause issues if it is applied 
+-	 * to anything else due to multiple remapping.
+-	 */
+-	private void remapDataColumn(int dataPointIndex, int[] remappedIds)
++	/** Remaps an owned column without changing the input data source. */
++	private static void remapColumn(LongArrayList column, int[] remappedIds)
+ 	{
+-		LongArrayList dataColumn = this.dataPoints[dataPointIndex];
+-		for (int i = 0; i < dataColumn.size(); i++)
++		long[] values = column.elements();
++		for (int i = 0, size = column.size(); i < size; i++)
+ 		{
+-			dataColumn.set(i, FullDataPointUtil.remap(remappedIds, dataColumn.getLong(i)));
++			values[i] = FullDataPointUtil.remap(remappedIds, values[i]);
+ 		}
+ 	}
++
++	private static boolean samePackedColumns(LongArrayList a, LongArrayList b)
++	{
++		int n = a.size();
++		if (n != b.size()) return false;
++		long[] av = a.elements(), bv = b.elements();
++		for (int i = 0; i < n; i++)
++			if (av[i] != bv[i]) return false;
++		return true;
++	}
+ 	/** @param mapping can be included to ignore air ID's, otherwise all 4 values are treated equally */
+-	private static int determineMostCommonValueInColumnSlice(int[] sliceArray, @Nullable FullDataPointIdMap mapping)
++	private static int determineMostCommonValueInColumnSlice(int[] sliceArray, @Nullable FullDataPointIdMap mapping, MergeScratch scratch)
+ 	{
+ 		if (RUN_UPDATE_DEV_VALIDATION)
+ 		{
+@@ -964,7 +915,7 @@ public class FullDataSourceV2
+ 		for (int i = 0; i < 4; i++)
+ 		{
+ 			int value = sliceArray[i];
+-			if (mapping != null && mapping.getBlockStateWrapper(value).isAir())
++			if (mapping != null && scratch.isAir(mapping, value))
+ 			{
+ 				// always overwrite air to prevent holes in hollow structures
+ 				continue;
+@@ -1017,36 +968,27 @@ public class FullDataSourceV2
+ 	 * as a light value, which would have a much brighter value than
+ 	 * the underwater blocks, causing a bright spot.
+ 	 */
+-	private static int determineAverageValueInColumnSliceWithId(int[] sliceArray, int[] mergeIds, int winningId)
++	private static int averageLightsForWinningId(int[] blockLights, int[] skyLights, int[] ids, int winningId)
+ 	{
+ 		if (RUN_UPDATE_DEV_VALIDATION)
+ 		{
+-			LodUtil.assertTrue(sliceArray.length == 4, "Column Slice should only contain 4 values.");
+-			LodUtil.assertTrue(mergeIds.length == 4, "Column Slice should only contain 4 values.");
++			LodUtil.assertTrue(blockLights.length == 4 && skyLights.length == 4 && ids.length == 4, "Column Slice should only contain 4 values.");
+ 		}
+-		
+-		
+-		int sum = 0;
+-		int count = 0;
++		int blockSum = 0, skySum = 0, count = 0;
+ 		for (int i = 0; i < 4; i++)
+ 		{
+-			if (mergeIds[i] == winningId)
++			if (ids[i] == winningId)
+ 			{
+-				sum += sliceArray[i];
++				blockSum += blockLights[i];
++				skySum += skyLights[i];
+ 				count++;
+ 			}
+ 		}
+-		
+ 		if (count == 0)
+-		{
+-			// if all 4 blocks are different, averaging all four
+-			// datapoints should be safe and provides us
+-			// with smoother lighting
+-			return determineAverageValueInColumnSlice(sliceArray);
+-		}
+-		
+-		return sum / count;
++			return (determineAverageValueInColumnSlice(blockLights) << 8) | (determineAverageValueInColumnSlice(skyLights) & 255);
++		return ((blockSum / count) << 8) | ((skySum / count) & 255);
+ 	}
++
+ 	private static int determineAverageValueInColumnSlice(int[] sliceArray)
+ 	{
+ 		if (RUN_UPDATE_DEV_VALIDATION)
+@@ -1105,66 +1047,45 @@ public class FullDataSourceV2
+ 				int inputIndex = relativePosToIndex(inputX, inputZ);
+ 				
+ 				
+-				// world gen //
+-				
+-				// a separate generation step needs to be used so can replace
+-				// this data with higher-quality data when it is available
+-				byte inputGenStep = EDhApiWorldGenerationStep.DOWN_SAMPLED.value;
+-				this.columnGenerationSteps.set(recipientIndex, inputGenStep);
+-				
+-				
+-				// world compression //
+-				byte worldCompressionMode = inputDataSource.columnWorldCompressionMode.getByte(inputIndex);
+-				this.columnWorldCompressionMode.set(recipientIndex, worldCompressionMode);
+-				
+-				
+-				
+-				// data points //
+-				
+-				// check if this column should be downsampled
+-				boolean downSampleColumn;
+-				if (this.dataPoints[recipientIndex] == null)
++				LongArrayList incoming = inputDataSource.dataPoints[inputIndex];
++				if (!hasTerrain(incoming) || hasTerrain(this.dataPoints[recipientIndex]))
+ 				{
+-					downSampleColumn = true;
+-				}
+-				else
+-				{
+-					downSampleColumn = true; // assume empty until we find non-empty data
+-					for (long dataPoint : this.dataPoints[recipientIndex])
+-					{
+-						if (dataPoint != FullDataPointUtil.EMPTY_DATA_POINT)
+-						{
+-							downSampleColumn = false;
+-							break;
+-						}
+-					}
++					continue;
+ 				}
+-				
+-				if (downSampleColumn)
++
++				this.replaceColumn(recipientIndex, incoming, remappedIds);
++				if (RUN_DATA_ORDER_VALIDATION)
+ 				{
+-					LongArrayList inputDataArray = inputDataSource.dataPoints[inputIndex];
+-					
+-					// copy over the new data, this is necessary to prevent remapping issues
+-					this.dataPoints[recipientIndex].clear();
+-					this.dataPoints[recipientIndex].addAll(inputDataArray);
+-					
+-					this.remapDataColumn(recipientIndex, remappedIds);
+-					
+-					if (RUN_DATA_ORDER_VALIDATION)
+-					{
+-						throwIfDataColumnInWrongOrder(inputDataSource.pos, this.dataPoints[recipientIndex]);
+-					}
+-					
+-					dataChanged = true;
++					throwIfDataColumnInWrongOrder(inputDataSource.pos, this.dataPoints[recipientIndex]);
+ 				}
+-				
++
++				// The placeholder can be replaced when higher-quality terrain arrives.
++				this.columnGenerationSteps.set(recipientIndex, EDhApiWorldGenerationStep.DOWN_SAMPLED.value);
++				this.columnWorldCompressionMode.set(recipientIndex, inputDataSource.columnWorldCompressionMode.getByte(inputIndex));
+ 				this.isEmpty = false;
++				dataChanged = true;
+ 			}
+ 		}
+ 		
+ 		return dataChanged;
+ 	}
+ 	
++	private static boolean hasTerrain(@Nullable LongArrayList column)
++	{
++		if (column != null)
++		{
++			long[] values = column.elements();
++			for (int i = 0, size = column.size(); i < size; i++)
++			{
++				if (values[i] != FullDataPointUtil.EMPTY_DATA_POINT)
++				{
++					return true;
++				}
++			}
++		}
++		return false;
++	}
++
+ 	/**
+ 	 * Should be run at the end of {@link FullDataSourceV2#updateFromDataSource}
+ 	 * so the {@link FullDataPointIdMap} will only contain ID's that are actively in use. <br><br>
+@@ -1176,57 +1097,58 @@ public class FullDataSourceV2
+ 	private void removeUnusedIdsAndRemap()
+ 	{
+ 		Int2IntOpenHashMap newIdByOldId = new Int2IntOpenHashMap();
++		newIdByOldId.defaultReturnValue(-1);
+ 		FullDataPointIdMap newMap = DATA_MAP_FOR_REMAPPING_REF.get();
+ 		newMap.clear(this.pos);
+-		
+-		
+-		// find all the IDs that are currently in use
+-		for (int x = 0; x < WIDTH; x++)
++
++		// Insert each used palette entry once, in first-seen column order.
++		// Resolve all old IDs before changing the data or replacing the palette.
++		for (LongArrayList column : this.dataPoints)
+ 		{
+-			for (int z = 0; z < WIDTH; z++)
++			if (column == null)
+ 			{
+-				int index = relativePosToIndex(x, z);
+-				LongArrayList dataColumn = this.dataPoints[index];
+-				for (int i = 0; i < dataColumn.size(); i++)
++				continue;
++			}
++
++			long[] values = column.elements();
++			for (int i = 0, size = column.size(); i < size; i++)
++			{
++				long value = values[i];
++				if (value == FullDataPointUtil.EMPTY_DATA_POINT)
+ 				{
+-					long dataPoint = dataColumn.getLong(i);
+-					int oldId = FullDataPointUtil.getId(dataPoint);
+-					
+-					int newId = newMap.addIfNotPresentAndGetId(
+-						this.mapping.getBiomeWrapper(oldId),
+-						this.mapping.getBlockStateWrapper(oldId));
+-					
+-					newIdByOldId.put(oldId, newId);
++					continue;
++				}
++
++				int oldId = FullDataPointUtil.getId(value);
++				if (newIdByOldId.get(oldId) == -1)
++				{
++					newIdByOldId.put(oldId, this.mapping.copyEntryTo(oldId, newMap));
+ 				}
+ 			}
+ 		}
+-		
+-		
+-		// replace the old entries to remove any unneeded ones
++
+ 		this.mapping.clear(this.pos);
+ 		this.mapping.addAll(newMap);
+-		
+-		
+-		// remap the data
+-		for (int x = 0; x < WIDTH; x++)
++
++		for (LongArrayList column : this.dataPoints)
+ 		{
+-			for (int z = 0; z < WIDTH; z++)
++			if (column == null)
++			{
++				continue;
++			}
++
++			long[] values = column.elements();
++			for (int i = 0, size = column.size(); i < size; i++)
+ 			{
+-				int index = relativePosToIndex(x, z);
+-				LongArrayList dataColumn = this.dataPoints[index];
+-				for (int i = 0; i < dataColumn.size(); i++)
++				long value = values[i];
++				if (value != FullDataPointUtil.EMPTY_DATA_POINT)
+ 				{
+-					long oldDataPoint = dataColumn.getLong(i);
+-					int oldId = FullDataPointUtil.getId(oldDataPoint);
+-					
+-					int newId = newIdByOldId.get(oldId);
+-					long newDataPoint = FullDataPointUtil.setId(oldDataPoint, newId);
+-					dataColumn.set(i, newDataPoint);
++					values[i] = FullDataPointUtil.setId(value, newIdByOldId.get(FullDataPointUtil.getId(value)));
+ 				}
+ 			}
+ 		}
+ 	}
+-	
++
+ 	//endregion
+ 	
+ 	
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/LodDataBuilder.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/LodDataBuilder.java
+index aa0509198a6ee9fe57940bf30d5c979d2d8a15f3..3575e628d859c57a6d87ed89caf944645690cbf9 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/LodDataBuilder.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/LodDataBuilder.java
+@@ -29,6 +29,7 @@ import com.seibel.distanthorizons.api.objects.data.DhApiChunk;
+ import com.seibel.distanthorizons.api.objects.data.DhApiTerrainDataPoint;
+ import com.seibel.distanthorizons.core.config.Config;
+ import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
++import com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap;
+ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+ import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+ import com.seibel.distanthorizons.core.pos.DhSectionPos;
+@@ -69,8 +70,8 @@ public class LodDataBuilder
+ 		int chunkPosX = chunkWrapper.getChunkPos().getX();
+ 		int chunkPosZ = chunkWrapper.getChunkPos().getZ();
+ 		
+-		int sectionPosX = getXOrZSectionPosFromChunkPos(chunkWrapper.getChunkPos().getX());
+-		int sectionPosZ = getXOrZSectionPosFromChunkPos(chunkWrapper.getChunkPos().getZ());
++		int sectionPosX = getXOrZSectionPosFromChunkPos(chunkPosX);
++		int sectionPosZ = getXOrZSectionPosFromChunkPos(chunkPosZ);
+ 		long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, sectionPosX, sectionPosZ);
+ 		
+ 		FullDataSourceV2 dataSource = FullDataSourceV2.createEmpty(pos);
+@@ -102,8 +103,8 @@ public class LodDataBuilder
+ 		// Original: Math.floorMod(x, 4) - Handles negative numbers, gives non-negative result in range [0,3]
+ 		// Bitwise: x & (4-1) - Also gives non-negative result in range [0,3]
+ 		// Example: -5 & 3 = 3, which equals Math.floorMod(-5, 4) = 3
+-		int chunkOffsetX = chunkWrapper.getChunkPos().getX() & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
+-		int chunkOffsetZ = chunkWrapper.getChunkPos().getZ() & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
++		int chunkOffsetX = chunkPosX & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
++		int chunkOffsetZ = chunkPosZ & (FullDataSourceV2.NUMB_OF_CHUNKS_WIDE - 1);
+ 		
+ 		// Convert from chunk coordinates to block coordinates
+ 		chunkOffsetX *= LodUtil.CHUNK_WIDTH;
+@@ -129,6 +130,7 @@ public class LodDataBuilder
+ 			int exclusiveMaxBuildHeight = chunkWrapper.getExclusiveMaxBuildHeight();
+ 			int inclusiveMinBuildHeight = chunkWrapper.getInclusiveMinBuildHeight();
+ 			int dataCapacity = chunkWrapper.getHeight() / 4;
++			FullDataPointIdMap.ImportLookup palette = new FullDataPointIdMap.ImportLookup(dataSource.mapping);
+ 			
+ 			for (int relBlockX = 0; relBlockX < LodUtil.CHUNK_WIDTH; relBlockX++)
+ 			{
+@@ -152,7 +154,7 @@ public class LodDataBuilder
+ 					int lastY = exclusiveMaxBuildHeight;
+ 					IBiomeWrapper currentBiome = chunkWrapper.getBiome(relBlockX, lastY, relBlockZ);
+ 					IBlockStateWrapper currentBlockState = AIR;
+-					int mappedId = dataSource.mapping.addIfNotPresentAndGetId(currentBiome, currentBlockState);
++					int mappedId = palette.resolve(currentBiome, currentBlockState);
+ 					
+ 					// Determine lighting (we are at the height limit. There are no torches here, and sky is not obscured.)
+ 					byte blockLight = LodUtil.MIN_MC_LIGHT;
+@@ -192,14 +194,15 @@ public class LodDataBuilder
+ 					{
+ 						IBiomeWrapper newBiome = chunkWrapper.getBiome(relBlockX, y, relBlockZ);
+ 						IBlockStateWrapper newBlockState = previousBlockState = chunkWrapper.getBlockState(relBlockX, y, relBlockZ, mcBlockPos, previousBlockState);
+-						byte newBlockLight = (byte) chunkWrapper.getDhBlockLight(relBlockX, y + 1, relBlockZ);
+-						byte newSkyLight = (byte) chunkWrapper.getDhSkyLight(relBlockX, y + 1, relBlockZ);
++
+ 						
+ 						// Save the biome/block change if different from previous
+-						if (!newBiome.equals(currentBiome) 
+-							|| !newBlockState.equals(currentBlockState) 
++						if ((newBiome != currentBiome && !newBiome.equals(currentBiome))
++							|| (newBlockState != currentBlockState && !newBlockState.equals(currentBlockState)) 
+ 							|| forceSingleBlock)
+ 						{
++							byte newBlockLight = (byte) chunkWrapper.getDhBlockLight(relBlockX, y + 1, relBlockZ);
++							byte newSkyLight = (byte) chunkWrapper.getDhSkyLight(relBlockX, y + 1, relBlockZ);
+ 							// if the previous block potentially colors this block
+ 							// make this block a single entry, aka add the next block even if it is the same
+ 							// this is done to allow fire, snow, flowers, etc. to properly color the top of columns vs the whole column
+@@ -235,7 +238,7 @@ public class LodDataBuilder
+ 							currentBiome = newBiome;
+ 							currentBlockState = newBlockState;
+ 							
+-							mappedId = dataSource.mapping.addIfNotPresentAndGetId(currentBiome, currentBlockState);
++							mappedId = palette.resolve(currentBiome, currentBlockState);
+ 							blockLight = newBlockLight;
+ 							skyLight = newSkyLight;
+ 							lastY = y;
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java
+index 2321c0e4932d280807afb532bf2a61305f8088c6..47d46b65f5aacc52981f64813c838f97e729165e 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java
+@@ -139,34 +139,25 @@ public class DhLightingEngine
+ 		StableLightPosStack skyLightWorldPosQueue = null;
+ 		try
+ 		{
+-			blockLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
+-			skyLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
++			if (updateBlockLight) blockLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
++			if (updateSkyLight) skyLightWorldPosQueue = StableLightPosStack.borrowStableLightPosArray();
+ 			
+ 			
+ 			
+ 			// generate the list of chunk pos we need,
+ 			// currently a 3x3 grid
+-			HashSet<DhChunkPos> requestedAdjacentPositions = new HashSet<>(9);
+-			for (int xOffset = -1; xOffset <= 1; xOffset++)
+-			{
+-				for (int zOffset = -1; zOffset <= 1; zOffset++)
+-				{
+-					DhChunkPos adjacentPos = new DhChunkPos(centerChunkPos.getX() + xOffset, centerChunkPos.getZ() + zOffset);
+-					requestedAdjacentPositions.add(adjacentPos);
+-				}
+-			}
+-			
+-			
++			int remainingAdjacent = 0x1ff; // 9 distinct positions in the 3x3 grid
++
+ 			// find all adjacent chunks
+ 			// and get any necessary info from them
+ 			for (int chunkIndex = 0; chunkIndex < nearbyChunkList.size(); chunkIndex++) // using iterators in high traffic areas can cause GC issues due to allocating a bunch of iterators, use an indexed for-loop instead
+ 			{
+ 				IChunkWrapper neighborChunk = nearbyChunkList.get(chunkIndex);
+-				if (neighborChunk != null 
+-					&& requestedAdjacentPositions.contains(neighborChunk.getChunkPos()))
++				int positionBit = neighborChunk == null ? 0 : adjacentPositionBit(centerChunkPos, neighborChunk.getChunkPos());
++				if ((remainingAdjacent & positionBit) != 0)
+ 				{
+-					// remove the newly found position
+-					requestedAdjacentPositions.remove(neighborChunk.getChunkPos());
++					// Remove this position, preserving input order and duplicate suppression.
++					remainingAdjacent &= ~positionBit;
+ 					
+ 					// add the adjacent chunk
+ 					adjacentChunkHolder.add(neighborChunk);
+@@ -224,12 +215,15 @@ public class DhLightingEngine
+ 						
+ 						int maxY = neighborChunk.getMaxNonEmptyHeight();
+ 						int minY = neighborChunk.getInclusiveMinBuildHeight();
++						final int chunkMinX = neighborChunk.getMinBlockX();
++						final int chunkMinZ = neighborChunk.getMinBlockZ();
+ 						
+ 						// get the adjacent chunk's sky lights
+ 						for (int relX = 0; relX < LodUtil.CHUNK_WIDTH; relX++) // relative block pos
+ 						{
+ 							for (int relZ = 0; relZ < LodUtil.CHUNK_WIDTH; relZ++)
+ 							{
++								final int worldX = chunkMinX + relX, worldZ = chunkMinZ + relZ;
+ 								// set each pos sky light all the way down until an opaque block is hit
+ 								for (int y = maxY; y >= minY; y--)
+ 								{
+@@ -242,12 +236,10 @@ public class DhLightingEngine
+ 									
+ 									
+ 									// add sky light to the queue
+-									DhBlockPos skyLightPos = new DhBlockPos(neighborChunk.getMinBlockX() + relX, y, neighborChunk.getMinBlockZ() + relZ);
+-									skyLightWorldPosQueue.push(skyLightPos.getX(), skyLightPos.getY(), skyLightPos.getZ(), maxSkyLight);
++									skyLightWorldPosQueue.push(worldX, y, worldZ, maxSkyLight);
+ 									
+ 									// set the chunk's sky light
+-									skyLightPos.mutateToChunkRelativePos(relLightBlockPos);
+-									neighborChunk.setDhSkyLight(relLightBlockPos.getX(), relLightBlockPos.getY(), relLightBlockPos.getZ(), maxSkyLight);
++									neighborChunk.setDhSkyLight(relX, y, relZ, maxSkyLight);
+ 								}
+ 							}
+ 						}
+@@ -255,7 +247,7 @@ public class DhLightingEngine
+ 				}
+ 				
+ 				
+-				if (requestedAdjacentPositions.isEmpty())
++				if (remainingAdjacent == 0)
+ 				{
+ 					// we found every chunk we needed, we don't need to keep iterating
+ 					break;
+@@ -310,6 +302,15 @@ public class DhLightingEngine
+ 		return posIterations;
+ 	}
+ 	
++	private static int adjacentPositionBit(DhChunkPos center, DhChunkPos pos)
++	{
++		// Original HashSet contains only exact DhChunkPos instances.
++		if (pos == null || pos.getClass() != DhChunkPos.class) return 0;
++		int dx = pos.getX() - center.getX(), dz = pos.getZ() - center.getZ();
++		if (dx < -1 || dx > 1 || dz < -1 || dz > 1) return 0;
++		return 1 << ((dx + 1) * 3 + dz + 1);
++	}
++
+ 	/** Applies each {@link LightPos} from the queue to the given set of {@link IChunkWrapper}'s. */
+ 	private int propagateChunkLightPosList(
+ 			StableLightPosStack lightPosQueue, AdjacentChunkHolder adjacentChunkHolder,
+@@ -362,13 +363,13 @@ public class DhLightingEngine
+ 				iterations++;
+ 				
+ 				int lightValue = lightPos.lightValue;
++				int maximumPropagatedLight = lightValue - 1;
+ 				
+ 				
+ 				// propagate the lighting in each cardinal direction, IE: -x, +x, -y, +y, -z, +z
+ 				for (EDhDirection direction : EDhDirection.ALL) // since this is an array instead of an ArrayList this advanced for-loop shouldn't cause any GC issues
+ 				{
+ 					lightPos.mutateOffset(direction, neighbourBlockPos);
+-					neighbourBlockPos.mutateToChunkRelativePos(relNeighbourBlockPos);
+ 					
+ 					
+ 					// only continue if the light position is inside one of our chunks
+@@ -379,6 +380,7 @@ public class DhLightingEngine
+ 						continue;
+ 					}
+ 					
++					neighbourBlockPos.mutateToChunkRelativePos(relNeighbourBlockPos);
+ 					if (relNeighbourBlockPos.getY() < neighbourChunk.getMinNonEmptyHeight()
+ 						|| relNeighbourBlockPos.getY() >= neighbourChunk.getExclusiveMaxBuildHeight())
+ 					{
+@@ -389,7 +391,7 @@ public class DhLightingEngine
+ 					
+ 					
+ 					int currentBlockLight = getLightFunc.getLight(neighbourChunk, relNeighbourBlockPos);
+-					if (currentBlockLight >= (lightValue - 1))
++					if (currentBlockLight >= maximumPropagatedLight)
+ 					{
+ 						// short circuit for when the light value at this position
+ 						// is already greater-than what we could set it
+@@ -823,9 +825,10 @@ public class DhLightingEngine
+ 		{
+ 			for (int i = 0; i < this.lightPositionsByLightLevel.length; i++)
+ 			{
+-				// When tested with a normal 1.20 world James saw a maximum of 36,709 block and 2,355 sky lights,
+-				// so 40,000 should be a good starting point that can contain most lighting tasks.
+-				this.lightPositionsByLightLevel[i] = new IntArrayList(40_000 * INTS_PER_LIGHT_POS);
++				// Grow on demand instead of reserving 120,000 ints for every light level.
++				// Reused stacks retain their high-water capacity.
++				int initialPositions = i == LodUtil.MAX_MC_LIGHT ? 8192 : 2048;
++				this.lightPositionsByLightLevel[i] = new IntArrayList(initialPositions * INTS_PER_LIGHT_POS);
+ 				this.indexByLightLevel[i] = -1;
+ 			}
+ 		}
+@@ -843,12 +846,15 @@ public class DhLightingEngine
+ 				// prevent multiple threads modifying the cache at once
+ 				cacheLock.lock();
+ 				
+-				return lightArrayCache.isEmpty() ? new StableLightPosStack() : lightArrayCache.remove();
++				StableLightPosStack cached = lightArrayCache.poll();
++				if (cached != null) return cached;
+ 			}
+ 			finally
+ 			{
+ 				cacheLock.unlock();
+ 			}
++			// Allocation must not block other workers borrowing or returning scratch.
++			return new StableLightPosStack();
+ 		}
+ 		
+ 		private static void returnStableLightPosArray(StableLightPosStack stableArray)
+@@ -860,6 +866,8 @@ public class DhLightingEngine
+ 				
+ 				if (stableArray != null)
+ 				{
++					// A failed lighting task may return a partially populated stack.
++					java.util.Arrays.fill(stableArray.indexByLightLevel, -1);
+ 					lightArrayCache.add(stableArray);
+ 				}
+ 			}
+@@ -886,9 +894,10 @@ public class DhLightingEngine
+ 			int subIndex = this.indexByLightLevel[lightLevel] * INTS_PER_LIGHT_POS;
+ 			if (subIndex < lightPositions.size())
+ 			{
+-				lightPositions.set(subIndex, blockX);
+-				lightPositions.set(subIndex + 1, blockY);
+-				lightPositions.set(subIndex + 2, blockZ);
++				int[] positions = lightPositions.elements();
++				positions[subIndex] = blockX;
++				positions[subIndex + 1] = blockY;
++				positions[subIndex + 2] = blockZ;
+ 			}
+ 			else
+ 			{
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/FullDataPointUtil.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/FullDataPointUtil.java
+index 2381729e0b96e85f0a8977fc8b51e3b5da78d50c..bfe2ce4c11baeb79f58ef61c7b05e9e7c21d0b0b 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/FullDataPointUtil.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/FullDataPointUtil.java
+@@ -63,10 +63,10 @@ public class FullDataPointUtil
+ 	
+ 	public static final long ID_MASK = Integer.MAX_VALUE;
+ 	public static final long INVERSE_ID_MASK = ~ID_MASK;
+-	public static final int HEIGHT_MASK = (int) Math.pow(2, HEIGHT_WIDTH) - 1;
+-	public static final int MIN_Y_MASK = (int) Math.pow(2, MIN_Y_WIDTH) - 1;
+-	public static final int SKY_LIGHT_MASK = (int) Math.pow(2, SKY_LIGHT_WIDTH) - 1;
+-	public static final int BLOCK_LIGHT_MASK = (int) Math.pow(2, BLOCK_LIGHT_WIDTH) - 1;
++	public static final int HEIGHT_MASK = (1 << HEIGHT_WIDTH) - 1;
++	public static final int MIN_Y_MASK = (1 << MIN_Y_WIDTH) - 1;
++	public static final int SKY_LIGHT_MASK = (1 << SKY_LIGHT_WIDTH) - 1;
++	public static final int BLOCK_LIGHT_MASK = (1 << BLOCK_LIGHT_WIDTH) - 1;
+ 	
+ 	
+ 	//==========//
+@@ -168,6 +168,8 @@ public class FullDataPointUtil
+ 	public static int getBottomY(long data) { return (int) ((data >> MIN_Y_OFFSET) & MIN_Y_MASK); }
+ 	public static int getBlockLight(long data) { return (int) ((data >> BLOCK_LIGHT_OFFSET) & BLOCK_LIGHT_MASK); }
+ 	public static int getSkyLight(long data) { return (int) ((data >> SKY_LIGHT_OFFSET) & SKY_LIGHT_MASK); }
++	/** Adjacent 4-bit sky/block fields, in the serialized byte order. */
++	public static int getPackedLight(long data) { return (int) ((data >>> SKY_LIGHT_OFFSET) & 255L); }
+ 	
+ 	//endregion
+ 	
+@@ -195,10 +197,30 @@ public class FullDataPointUtil
+ 	
+ 	public static String toString(long data) { return "[ID:" + getId(data) + ",Y:" + getBottomY(data) + ",Height:" + getHeight(data) + ",BlockLight:" + getBlockLight(data) + ",SkyLight:" + getSkyLight(data) + "]"; }
+ 	
++	/**
++	 * Returns the first point in a descending-bottom-Y column whose bottom is <= y,
++	 * or -1 if y is below the column. Caller checks the top to distinguish a gap.
++	 */
++	public static int findFirstBottomAtOrBelow(it.unimi.dsi.fastutil.longs.LongArrayList column, int y)
++	{
++		int low = 0, high = column.size();
++		final long[] data = column.elements();
++		while (low < high) {
++			int mid = (low + high) >>> 1;
++			if (getBottomY(data[mid]) > y) low = mid + 1;
++			else high = mid;
++		}
++		return low == column.size() ? -1 : low;
++	}
+ 	/** Remaps the biome/blockState ID of the given datapoint */
+ 	@Contract(pure = true)
+ 	public static long remap(int[] newIdByOldId, long data) throws IndexOutOfBoundsException
+ 	{
++		if (data == EMPTY_DATA_POINT)
++		{
++			return data;
++		}
++
+ 		int currentId = getId(data);
+ 		try
+ 		{
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/wrapperInterfaces/chunk/ChunkLightStorage.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/wrapperInterfaces/chunk/ChunkLightStorage.java
+index fe8b1474400e700ff54c2beb8fdc4f57185bae47..32a37543ad2762eada4d0983dc1c799a5b5e519f 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/wrapperInterfaces/chunk/ChunkLightStorage.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/wrapperInterfaces/chunk/ChunkLightStorage.java
+@@ -173,11 +173,7 @@ public class ChunkLightStorage
+ 				LightSection section = this.lightSections[i];
+ 				if (section != null)
+ 				{
+-					section.constantValue = LodUtil.MIN_MC_LIGHT;
+-					if (section.data != null)
+-					{
+-						Arrays.fill(section.data, 0L);
+-					}
++					section.resetToDark();
+ 				}
+ 			}
+ 		}
+@@ -210,6 +206,24 @@ public class ChunkLightStorage
+ 			this.counts[initialValue] = 16 * 16 * 16;
+ 		}
+ 		
++		private void resetToDark()
++		{
++			if (!this.concurrencyCheckLock.tryLock())
++				throw new ConcurrentModificationException("Concurrent chunk light reset");
++			try
++			{
++				this.constantValue = LodUtil.MIN_MC_LIGHT;
++				Arrays.fill(this.counts, (short) 0);
++				this.counts[LodUtil.MIN_MC_LIGHT] = 4096;
++				if (this.data != null)
++				{
++					DataRecycler.reclaim(this.data);
++					this.data = null;
++				}
++			}
++			finally { this.concurrencyCheckLock.unlock(); }
++		}
++
+ 		public int get(int x, int y, int z)
+ 		{
+ 			if (!this.concurrencyCheckLock.tryLock())
+@@ -282,6 +296,8 @@ public class ChunkLightStorage
+ 				{
+ 					oldLightLevel = ((int) (bits >>> (y << 2))) & 15;
+ 				}
++				// No mutation or count adjustment is needed when light is unchanged.
++				if (oldLightLevel == lightLevel) return;
+ 				//clear the 4 bits that correspond to the light level at x, y, z...
+ 				bits &= ~(15L << (y << 2));
+ 				//...and then re-populate those bits with the new light level.
+@@ -323,11 +339,7 @@ public class ChunkLightStorage
+ 			{
+ 				ACCESS_LOCK.lock();
+ 				
+-				if (ARRAY_LIST.isEmpty())
+-				{
+-					return new long[256];
+-				}
+-				else
++				if (!ARRAY_LIST.isEmpty())
+ 				{
+ 					return ARRAY_LIST.remove(ARRAY_LIST.size() - 1);
+ 				}
+@@ -336,6 +348,8 @@ public class ChunkLightStorage
+ 			{
+ 				ACCESS_LOCK.unlock();
+ 			}
++			// Allocate outside the shared recycler lock.
++			return new long[256];
+ 		}
+ 		
+ 		static void reclaim(long[] data) 

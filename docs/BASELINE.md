@@ -1,5 +1,7 @@
 # Initial intake — 3.4.1
 
+The exact source was retrieved and archived in [the upstream snapshot](../../tree/upstream-3.4.1-b2dd05e). The A1 workflow rebuilt all 1,007 DH classes and the three recorded Linux native libraries byte for byte. The complete archive hash differed. See [the A2 notes](CANDIDATE-A2.md) for the rebuilt digest and [the current README](../README.md) for the build layout. The intake notes below record the findings available before that workflow finished.
+
 ## Owner JAR inspected directly
 
 File: DistantHorizons-3.4.1-1.12.2-forge.jar. User reports downloaded from CurseForge; direct checksum verification against CurseForge not yet available. ZIP CRC passed, no conventional JAR signature entries. Size 47,846,633 bytes, SHA-256 330796ad5b2ca15338b0617cdf4e3b1de089892d795f16d35ce10d524673bc94. Manifest and mcmod.info specify 3.4.1 and Forge 1.12.2, with FML core plugin and JVM Downgrader 1.3.6. All 1,007 DH-owned class files use class major version 52 (Java 8). Total classes 12,525. Embedded build_info.json specifies b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d, main, User.
