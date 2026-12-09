@@ -33,17 +33,7 @@ jobs:
         with:
           path: ~/gg2-gcc-16.2.0-cxx-bridge
           key: gcc16-experimental-cxx-bridge-ubuntu2404-${{ hashFiles('toolchain-experiments/gcc16-stage2.sh', 'scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
-      - uses: actions/cache/restore@v4
-        id: seed-cache
-        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
-        with:
-          path: ~/gg2-gcc-16.2.0
-          key: gcc-16.2.0-single-stage-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
-      - name: Require existing release seed cache
-        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
-        run: |
-          test '${{ steps.seed-cache.outputs.cache-hit }}' = true || { echo 'Validated production seed cache unavailable; refusing to rebuild it in the experiment'; exit 1; }
-      - name: Build C and C++ bridge using cached GCC C and system G++
+      - name: Build C and C++ bridge using matched system GCC and G++
         if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
         run: bash toolchain-experiments/gcc16-stage2.sh bridge "$HOME/gg2-gcc-16.2.0-cxx-bridge"
       - name: Verify C++ bridge before stage 2

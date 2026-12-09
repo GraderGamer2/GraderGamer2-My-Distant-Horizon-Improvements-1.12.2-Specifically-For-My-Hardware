@@ -7,7 +7,6 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 profile="$repo/profiles/gcc16-release-host-cflags.txt"
 profile_hash="$(sha256sum "$profile" | cut -d' ' -f1)"
 expected=c51c30ca7422d0cbecf504b2e0f33c3aca31e0f90a76b65217f465163fa6fa17b3f5de39e145c47e5bab90ac0ce7fff3b03c8d553ae36e01faaea5a50f8648d1
-seed="$HOME/gg2-gcc-16.2.0"
 bridge="$HOME/gg2-gcc-16.2.0-cxx-bridge"
 for flag in avx avx2 bmi1 bmi2 fma f16c movbe abm xsave; do
     grep -qw "$flag" /proc/cpuinfo || { echo "Runner lacks $flag" >&2; exit 1; }
@@ -47,9 +46,9 @@ case "$mode" in
     verify-stage2) verify "$prefix" stage2; exit ;;
     bridge)
         test "$prefix" = "$bridge"
-        test "$(cat "$seed/share/gg2-provenance/release-host-profile.sha256")" = "$profile_hash"
-        test "$("$seed/bin/gcc" -dumpfullversion)" = "$version"
-        input_cc="$seed/bin/gcc"
+        # The production C-only seed and Ubuntu G++ disagree on default PIE.
+        # Build the C/C++ bridge with one matched system compiler pair.
+        input_cc=/usr/bin/gcc
         input_cxx=/usr/bin/g++
         ;;
     stage2)
@@ -65,9 +64,20 @@ esac
 test ! -e "$prefix" || { echo "Refusing to overwrite $prefix" >&2; exit 1; }
 "$input_cc" --version
 "$input_cxx" --version
+test "$("$input_cc" -dumpfullversion)" = "$("$input_cxx" -dumpfullversion)"
+test "$("$input_cc" -dumpmachine)" = "$("$input_cxx" -dumpmachine)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
+# Fail early on the exact class of mixed C/C++ archive link error from genhooks.
+mapfile -t flags < "$profile"
+printf '%s\n' 'static const char value[]="compiler"; const char *probe(void){return value;}' > link-probe.c
+printf '%s\n' 'extern "C" const char *probe(void); int main(){return probe()[0]!=99;}' > link-probe.cc
+"$input_cc" "${flags[@]}" -c link-probe.c -o link-probe.o
+ar rcs liblink-probe.a link-probe.o
+"$input_cxx" "${flags[@]}" -static-libstdc++ -static-libgcc link-probe.cc liblink-probe.a -o link-probe
+./link-probe
+echo "Matched C/C++ static archive link preflight passed"
 archive="gcc-$version.tar.xz"
 for base in https://gcc.gnu.org/pub/gcc/releases https://ftp.gnu.org/gnu/gcc; do
     if curl --fail --location --retry 3 --connect-timeout 20 --max-time 600 -o "$archive" "$base/gcc-$version/$archive" &&
