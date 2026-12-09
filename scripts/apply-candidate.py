@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+import json, pathlib, subprocess, sys, shutil
+root = pathlib.Path(__file__).resolve().parents[1]
+src = pathlib.Path(sys.argv[1]).resolve()
+manifest = json.loads((root / "patches/manifest.json").read_text())
+for name, expected in manifest.items():
+    actual = subprocess.check_output(["git", "hash-object", str(src / name)], text=True).strip()
+    if actual != expected:
+        raise SystemExit(f"Source mismatch for {name}: {actual} != {expected}")
+for name in manifest:
+    shutil.copyfile(root / "patches" / name, src / name)
+    print("Applied", name)

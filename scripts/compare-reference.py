@@ -11,9 +11,28 @@ import zipfile
 src, dist = map(Path, sys.argv[1:3])
 ref = json.loads((Path(__file__).resolve().parents[1] / "reference/owner-3.4.1.json").read_text())
 dist.mkdir(parents=True, exist_ok=True)
-candidates = sorted(src.rglob("DistantHorizons-*-1.12.2-forge.jar"))
+# The upstream single-loader build uses forge112 naming; select only the final
+# downgraded complete mod, not sources, dev, API or intermediate remap jars.
+candidates = []
+for path in sorted(src.rglob("DistantHorizons*.jar")):
+    if "build" not in path.parts or "1.12.2" not in path.name:
+        continue
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            classes = [n for n in names if n.startswith("com/seibel/distanthorizons/") and n.endswith(".class")]
+            if ({"mcmod.info", "build_info.json"} <= names
+                and set(ref["native_sha256"]) <= names
+                and len(classes) >= 1000
+                and all(z.read(n)[6:8] == b"\\x00\\x34" for n in classes)
+                and any("jvmdowngrader" in n.lower() for n in names)):
+                candidates.append(path)
+            else:
+                print("Not final:", path)
+    except (OSError, zipfile.BadZipFile):
+        continue
 if not candidates:
-    raise SystemExit("No expected Forge 1.12.2 output JAR")
+    raise SystemExit("No complete Java 8 Forge 1.12.2 output JAR")
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -54,4 +73,4 @@ with zipfile.ZipFile(jar) as z:
     }
     print(json.dumps(report, indent=2))
     (dist / "baseline-comparison.json").write_text(json.dumps(report, indent=2) + "\n")
-    shutil.copyfile(jar, dist / jar.name)
+    shutil.copyfile(jar, dist / ref["filename"])

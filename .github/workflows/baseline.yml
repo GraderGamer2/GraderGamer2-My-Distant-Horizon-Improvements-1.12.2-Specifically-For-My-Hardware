@@ -2,7 +2,7 @@ name: Exact 3.4.1 source intake and baseline
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/baseline.yml', 'scripts/**', 'reference/**']
+    paths: ['.github/workflows/baseline.yml', 'scripts/**', 'reference/**', 'patches/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -82,7 +82,22 @@ jobs:
       - name: Compare clean JAR with owner reference fingerprints
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" dist
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: unmodified-baseline-3.4.1
           path: dist/
+          if-no-files-found: error
+      - name: Apply pinned consolidated candidate
+        run: python3 scripts/apply-candidate.py "$RUNNER_TEMP/dh-build"
+      - name: Compile optimized candidate
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/dh-build"
+          bash gradlew --no-daemon clean build -PmcVer=1.12.2 -PinfoGitCommit=b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d -PinfoGitBranch=main -PinfoBuildSource=User -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_25_X64
+      - name: Inventory optimized candidate
+        run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aggressive-candidate-3.4.1
+          path: candidate/
           if-no-files-found: error

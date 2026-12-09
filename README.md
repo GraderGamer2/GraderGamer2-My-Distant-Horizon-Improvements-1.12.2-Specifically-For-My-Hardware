@@ -11,3 +11,7 @@ Official [GitLab source](https://gitlab.com/distant-horizons-team/distant-horizo
 See [source intake and binary findings](docs/BASELINE.md) and [development rules](AGENTS.md). Upstream license and notices will be included in the source snapshot. Do not use the previous fork as a source of truth.
 
 See [initial performance investigation and reproducible test protocol](docs/PERFORMANCE.md). No runtime code has been changed.
+
+## Consolidated candidate A1
+
+See [candidate changes](docs/CANDIDATE-A1.md). The original source remains immutable. CI builds the control first and then the candidate. Neither is a validated performance release yet.
