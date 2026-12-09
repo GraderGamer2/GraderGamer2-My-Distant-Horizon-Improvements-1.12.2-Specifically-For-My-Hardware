@@ -176,4 +176,39 @@ public class GG2CandidateTest {
      Assert.assertNull(com.seibel.distanthorizons.core.jar.installer.GitlabGetter.getLatestForVersion("1.12.2"));
    } finally { java.nio.file.Files.deleteIfExists(file); }
  }
+
+ @Test public void bulkBlobReadsPreserveBytesAndReuseList() throws Exception {
+   java.lang.reflect.Method m=com.seibel.distanthorizons.core.sql.repo.FullDataSourceV2Repo.class.getDeclaredMethod("putAllBytes",java.io.InputStream.class,ByteArrayList.class);
+   m.setAccessible(true);
+   ByteArrayList result=new ByteArrayList(16);
+   for(int len:new int[]{0,1,8191,8192,8193,65536,3}){
+     byte[] raw=new byte[len];new Random(len).nextBytes(raw);
+     Assert.assertSame(result,m.invoke(null,new java.io.ByteArrayInputStream(raw),result));
+     Assert.assertArrayEquals(raw,result.toByteArray());
+   }
+   Assert.assertSame(result,m.invoke(null,null,result));Assert.assertTrue(result.isEmpty());
+ }
+ @Test public void unchangedLightWritesPreservePackedState() {
+   com.seibel.distanthorizons.core.wrapperInterfaces.chunk.ChunkLightStorage.LightSection s=new com.seibel.distanthorizons.core.wrapperInterfaces.chunk.ChunkLightStorage.LightSection(0);
+   s.set(2,3,4,7);
+   for(int i=0;i<1000;i++){s.set(2,3,4,7);s.set(1,2,3,0);}
+   Assert.assertEquals(7,s.get(2,3,4));Assert.assertEquals(4095,s.counts[0]);Assert.assertEquals(1,s.counts[7]);
+   s.set(2,3,4,0);Assert.assertEquals(0,s.get(2,3,4));Assert.assertNull(s.data);Assert.assertEquals(4096,s.counts[0]);
+ }
+ @Test public void pooledStringsPreserveSubstringsAndIdentity() throws Exception {
+   com.seibel.distanthorizons.core.util.objects.pooling.StringPool pool=com.seibel.distanthorizons.core.util.objects.pooling.StringPool.INSTANCE;
+   it.unimi.dsi.fastutil.chars.CharArrayList a=new it.unimi.dsi.fastutil.chars.CharArrayList("prefix:stone:suffix".toCharArray());
+   String expected=pool.getPooledString(a,7,5);Assert.assertEquals("stone",expected);
+   ExecutorService e=Executors.newFixedThreadPool(4);
+   try {java.util.ArrayList<Future<String>> tasks=new java.util.ArrayList<>();for(int i=0;i<40;i++)tasks.add(e.submit(()->pool.getPooledString(new it.unimi.dsi.fastutil.chars.CharArrayList("stone".toCharArray()))));for(Future<String> f:tasks)Assert.assertSame(expected,f.get(10,TimeUnit.SECONDS));}finally{e.shutdownNow();}
+ }
+ @Test public void renderColumnCopyWithDifferentStride() {
+   it.unimi.dsi.fastutil.longs.LongArrayList from=new it.unimi.dsi.fastutil.longs.LongArrayList(new long[]{99,1,2,3,4,99}),to=new it.unimi.dsi.fastutil.longs.LongArrayList(new long[]{99,9,9,9,9,9,9,99});
+   it.unimi.dsi.fastutil.longs.LongArrayList v=new it.unimi.dsi.fastutil.longs.LongArrayList(new long[]{7,8});
+   try(com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView src=com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView.getPooled(from,v,4,1,0,2);
+       com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView dst=com.seibel.distanthorizons.core.dataObjects.render.columnViews.ColumnRenderView.getPooled(to,v,6,1,0,3)){
+     dst.changeVerticalSizeFrom(src,null,x->false);
+     Assert.assertArrayEquals(new long[]{99,1,2,0,3,4,0,99},to.toLongArray());
+   }
+ }
 }

@@ -63,3 +63,7 @@ A9 updater cleanup: removed executable self-update and release-fetch implementat
 ## Known-good checkpoint — A9
 
 The owner reports visibly faster initial terrain/LOD generation than A8 on December 9, 2026. A9 passed all CI gates. Use [A9 as the rollback and comparison checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md); retain upstream scheduling behavior. The observation is qualitative, not a controlled proof of improved throughput over official 3.4.1.
+
+## A10 — hot-path batch
+
+Seven further core optimizations, 29 overlays total, with the A9 scheduler parity gate and rollback reference retained. [A10 changes, tests and deferred risks](docs/CANDIDATE-A10.md). Single Zen 3 US-English Linux release; actual gameplay improvement unverified.

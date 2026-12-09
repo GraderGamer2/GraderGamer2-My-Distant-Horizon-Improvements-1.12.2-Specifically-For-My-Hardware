@@ -17,3 +17,5 @@ Target: Minecraft 1.12.2 Forge/Cleanroom, Debian 13 Linux x86_64, Ryzen 7 7735HS
 8. Keep all built-in stable/nightly update checks, downloads, automatic replacement and remote changelog retrieval disabled. Preserve inert compatibility signatures where needed. Do not remove multiplayer networking, SQL schema migrations or terrain updates; these are not application updaters.
 
 9. A9 (`b27c74a50441f1b212ce9b334b5fa983d1e15aab`, release `3.4.1-A9-zen3-b27c74a`) is the owner-confirmed qualitative gameplay checkpoint. Read `docs/A9-GAMEPLAY-CHECKPOINT.md` before further optimization. Compare new candidates with both A9 and official 3.4.1. Prefer rollback to A9 if visible LOD loading regresses; never treat microbenchmark wins as sufficient evidence. Keep documentation-only changes outside build-trigger paths unless an actual build change is required.
+
+10. A10 and later changes must keep A9 release available as rollback. Do not bypass modded getActualState, biome overrides, lighting ownership checks or SQL connection lifecycle without parity tests. Keep native flags unchanged absent target-hardware evidence.

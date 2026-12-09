@@ -20,5 +20,12 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java": "8b44e10afdfb0f3df4cf591964fafc3259b8cbde",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/ModrinthGetter.java": "594c70c8789f9130c347429464a6a4fc9ddf1426",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/installer/GitlabGetter.java": "c38be6f25a07e6f93c02ed518d154f8d8d7e5e08",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java": "aaff321c5a3ffb35e21b723ef894329adf1b8324"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/config/Config.java": "aaff321c5a3ffb35e21b723ef894329adf1b8324",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/LodDataBuilder.java": "aa0509198a6ee9fe57940bf30d5c979d2d8a15f3",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/wrapperInterfaces/chunk/ChunkLightStorage.java": "fe8b1474400e700ff54c2beb8fdc4f57185bae47",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/BlockBiomeWrapperPair.java": "e868524677d9163f43a79836eb95d93a3e418a38",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/columnViews/ColumnRenderView.java": "4e892d8da3209222fd851f710d62c5282a753cfc",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/pooling/StringPool.java": "b93cefb84d407afed2c8070d2df8f7b9d915234b",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java": "c02a472e986c55cc20fe967d9837c1bf7b43f0d3",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/RenderDataPointReducingList.java": "dd9f88607b28382896083ca25278204de2517ca8"
 }

@@ -1,0 +1,15 @@
+# A10 — bounded hot-path optimization batch
+
+Rollback: [A9 known-good gameplay checkpoint](A9-GAMEPLAY-CHECKPOINT.md), release 3.4.1-A9-zen3-b27c74a. Preserve the protected upstream scheduling bytecode and all A9 release gates. Seven additional core overlays (29 total); no changes to common Minecraft wrappers, native compilation flags, game defaults or scheduler.
+
+- LodDataBuilder: move lighting reads into the existing segment-change branch, before API event callbacks, retaining previous light sampling positions and emitted packed data. Identity fast paths for equal block and biome wrappers; all distinct wrappers still use upstream equality.
+- ChunkLightStorage: unchanged mixed-section writes avoid bit and counter updates; empty recycler allocates outside global lock. Existing per-section locks, bounds and uniform-section semantics retained.
+- BlockBiomeWrapperPair: publish lazy hash and serial cache safely; same-wrapper equality bypasses redundant serial comparison.
+- ColumnRenderView: direct strided array copy and zero padding instead of pooled temporary subviews; exceptional input follows original validation.
+- StringPool: read validated primitive char array directly and validate optimistic read after child lookup; retain locking, canonicalization and clear behavior.
+- FullDataSourceV2Repo: bulk BLOB/decoded-stream reads into reusable 8 KiB thread-local buffer, exact logical byte count, zero-read fallback, EOF handling preserved. Same SQL and durability settings.
+- RenderDataPointReducingList: skip quicksort only for strictly ascending keys; ties and unsorted inputs use original quicksort and comparators.
+
+Tests: 15 Java regression tests and 2 packaging tests. New cases cover bulk BLOB reading, light count invariants, concurrent canonical strings, strided copy. CI verifies A9 protected classes unchanged and runs native cross-JAR compatibility checks.
+
+Deferred after inspection: 1.12.2 biome caching, direct block-state/heightmap paths (modded getActualState and biome overrides must be respected; common wrapper changes require separate equivalence evidence); bulk light snapshots and lock removal (ownership not proven); prepared-statement reuse (connection lifecycle/transaction semantics); further compression buffer changes (A9 bounded reuse already exists); LZ4/XXHash native relocation and AVX2/flag changes (native loading and target CPU throughput unverified). Do not claim speedups until owner tests against A9 and official. No forced graphics or config changes.
