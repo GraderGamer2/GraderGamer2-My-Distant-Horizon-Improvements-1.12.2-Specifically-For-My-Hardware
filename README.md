@@ -81,3 +81,7 @@ Upgrade both rebuilt native libraries to checksum-pinned GCC 16.2.0, shared comp
 A12 passed Java tests but its incomplete GCC runtime installation failed at link probe; A13 supersedes it. Three-stage GCC 16.2.0 bootstrap with LTO and aggressive portable host optimization, full target runtime installation, persistent profile-keyed cache, additional exact terrain/lighting/serialization optimizations. [A13 notes](docs/CANDIDATE-A13.md). A11 remains the latest gameplay checkpoint and A9 the designated fallback.
 
 **A13 compiler recovery:** experimental GCC LTO self-bootstrap failed the mandatory stage comparison after nearly three hours. The release workflow now uses a checksum-pinned single-stage GCC 16.2.0 C build, complete libatomic runtime installation and immediate validated compiler caching. All A13 Java and Zen3 native-target optimizations remain. The self-bootstrap is not part of automatic releases until separately validated; see [A13 recovery notes](docs/CANDIDATE-A13.md#release-recovery-after-failed-bootstrap-2026-12-09).
+
+## A14 — validated self-hosted GCC 16.2.0
+
+Adopts the cached stage 3 compiler from successful run 48308323489; four targeted compiler object comparisons passed. No full canonical bootstrap claim. Retains all A13 Java and native target optimizations and compatibility gates; isolates compiler change for comparison. No automatic GCC rebuilding. [A14 notes](docs/CANDIDATE-A14.md).

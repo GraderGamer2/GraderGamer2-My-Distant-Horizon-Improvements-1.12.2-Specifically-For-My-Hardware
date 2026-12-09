@@ -108,17 +108,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: A13-test-diagnostics
+          name: A14-test-diagnostics
           path: |
             ${{ runner.temp }}/dh-build/coreSubProjects/core/build/test-results/test/
             jit-effective-flags.txt
           if-no-files-found: warn
-      - name: Verify targeted A13 regression test results
+      - name: Verify targeted A14 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A13 regression tests not executed"
+          assert len(reports)==1, "A14 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
           assert int(suite.attrib["tests"])>=24 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
@@ -143,7 +143,10 @@ jobs:
 
   gcc16:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,22 +154,37 @@ jobs:
       - uses: actions/cache/restore@v4
         id: gcc-cache
         with:
-          path: ~/gg2-gcc-16.2.0
-          key: gcc-16.2.0-single-stage-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
-      - name: Install compiler prerequisites
+          path: ~/gg2-gcc-16.2.0-self-stage3
+          key: gcc16-experimental-stage3-ubuntu2404-7bb15bbe45d53c03d2432454551847d49b621db89f6f9045f6860871a03d7ffa
+      - uses: actions/download-artifact@v4
+        if: steps.gcc-cache.outputs.cache-hit != 'true'
+        with:
+          name: gcc16-experimental-self-stage3
+          path: stage3-artifact
+          github-token: ${{ github.token }}
+          run-id: 48308323489
+      - name: Install compiler runtime prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev libisl-dev zlib1g-dev flex bison texinfo xz-utils zstd
-      - name: Build once and verify pinned GCC 16.2.0
-        run: bash scripts/install-gcc16.sh "$HOME/gg2-gcc-16.2.0"
-      - name: Save validated compiler immediately
+          sudo apt-get install -y --no-install-recommends build-essential libgmp10 libmpfr6 libmpc3 libisl23 zlib1g zstd
+      - name: Restore pinned stage 3 artifact on cache miss
+        if: steps.gcc-cache.outputs.cache-hit != 'true'
+        run: tar -I zstd -xf stage3-artifact/gcc16-self-stage3.tar.zst -C "$HOME"
+      - name: Verify pinned self-hosted stage 3 compiler and comparison hashes
+        run: |
+          set -euo pipefail
+          prefix="$HOME/gg2-gcc-16.2.0-self-stage3"
+          bash toolchain-experiments/gcc16-stage3.sh verify-stage3 "$prefix"
+          cmp reference/gcc16-stage3-comparison.tsv "$prefix/share/gg2-provenance/stage-comparison.tsv"
+          echo "Using verified self-hosted GCC 16.2.0 stage 3; no compiler build"
+      - name: Restore validated stage 3 cache after artifact recovery
         if: steps.gcc-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: ~/gg2-gcc-16.2.0
+          path: ~/gg2-gcc-16.2.0-self-stage3
           key: ${{ steps.gcc-cache.outputs.cache-primary-key }}
       - name: Archive shared compiler
-        run: tar -I 'zstd -3 -T0' -cf gcc16.tar.zst -C "$HOME" gg2-gcc-16.2.0
+        run: tar -I 'zstd -3 -T0' -cf gcc16.tar.zst -C "$HOME" gg2-gcc-16.2.0-self-stage3
       - uses: actions/upload-artifact@v4
         with:
           name: gcc16-toolchain
@@ -208,10 +226,21 @@ jobs:
           for flag in avx avx2 bmi1 bmi2 fma f16c movbe abm xsave; do
             grep -qw "$flag" /proc/cpuinfo || { echo "Runner lacks compiler host CPU feature $flag"; exit 1; }
           done
-          test "$("$HOME/gg2-gcc-16.2.0/bin/gcc" -dumpfullversion)" = 16.2.0
-          test "$(cat "$HOME/gg2-gcc-16.2.0/share/gg2-provenance/release-host-profile.sha256")" = "$(sha256sum profiles/gcc16-release-host-cflags.txt | cut -d' ' -f1)"
-      - name: Build relocated native library with GCC 16.2.0
-        run: CC="$HOME/gg2-gcc-16.2.0/bin/gcc" bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
+          test "$("$HOME/gg2-gcc-16.2.0-self-stage3/bin/gcc" -dumpfullversion)" = 16.2.0
+          test "$(cat "$HOME/gg2-gcc-16.2.0-self-stage3/share/gg2-provenance/release-host-profile.sha256")" = "$(sha256sum profiles/gcc16-release-host-cflags.txt | cut -d' ' -f1)"
+          prefix="$HOME/gg2-gcc-16.2.0-self-stage3"
+          test "$(cat "$prefix/share/gg2-provenance/experimental-stage")" = stage3
+          cmp reference/gcc16-stage3-comparison.tsv "$prefix/share/gg2-provenance/stage-comparison.tsv"
+      - name: Build relocated native library with self-hosted GCC 16.2.0
+        run: |
+          set -euo pipefail
+          prefix="$HOME/gg2-gcc-16.2.0-self-stage3"
+          export CC="$prefix/bin/gcc"
+          export LD_LIBRARY_PATH="$prefix/lib64:$prefix/lib"
+          bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
+          cp "$prefix/share/gg2-provenance/stage-comparison.tsv" native-dist/gcc-stage3-comparison.tsv
+          cp "$prefix/share/gg2-provenance/installed-compiler-sha256.txt" native-dist/gcc-stage3-installed-sha256.txt
+          cp "$prefix/share/gg2-provenance/input-compilers.txt" native-dist/gcc-stage3-input-compilers.txt
       - uses: actions/upload-artifact@v4
         with:
           name: relocated-${{ matrix.library }}-zen3
@@ -258,6 +287,11 @@ jobs:
           cp zstd/effective-target.txt zen3/zstd-effective-target.txt
           cp profiles/zen3-native-{cflags,ldflags}.txt zen3/
           cp profiles/gcc16-release-host-cflags.txt zen3/
+          for report in comparison.tsv installed-sha256.txt input-compilers.txt; do
+            cmp "zstd/gcc-stage3-$report" "sqlite/gcc-stage3-$report"
+            cp "zstd/gcc-stage3-$report" zen3/
+          done
+          cmp reference/gcc16-stage3-comparison.tsv zen3/gcc-stage3-comparison.tsv
           cp sqlite/provenance.txt zen3/sqlite-provenance.txt
           cp sqlite/effective-optimizers.txt zen3/sqlite-effective-optimizers.txt
           cp sqlite/effective-target.txt zen3/sqlite-effective-target.txt
@@ -279,19 +313,19 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A13-linux-zen3-native
+          name: A14-linux-zen3-native
           path: zen3/
       - name: Publish the single Zen 3 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A13-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A14-zen3-${GITHUB_SHA:0:7}"
           shopt -s nullglob
           jars=(zen3/*.jar)
           [[ "${#jars[@]}" -eq 1 && "${jars[0]##*/}" == "DistantHorizons-3.4.1-1.12.2-forge.jar" ]]
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" zen3/* --clobber
           else
-            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A13 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC 16.2.0-optimized Zstd and SQLite (validated single-stage compiler; experimental self-bootstrap not used). Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A14 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC 16.2.0-optimized Zstd and SQLite (validated self-hosted stage 3 compiler, four targeted object comparisons passed; not full canonical bootstrap). Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. CI-tested candidate; in-game performance improvement not yet verified."
           fi
