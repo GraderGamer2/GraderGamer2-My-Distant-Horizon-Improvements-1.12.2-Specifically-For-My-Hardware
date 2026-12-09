@@ -1,0 +1,5 @@
+-XX:MaxInlineSize=70
+-XX:FreqInlineSize=600
+-XX:InlineSmallCode=4000
+-XX:ReservedCodeCacheSize=384m
+-XX:UseAVX=2

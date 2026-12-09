@@ -3,5 +3,11 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/api/internal/chunkUpdating/ChunkUpdateQueueManager.java": "bd350d7ce21b3a9bd78763430a1c0719537c92ba",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/PriorityTaskPicker.java": "e02bb2b921c5851ca622cf363169e52baf060e3b",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/queues/WorldGenerationQueue.java": "b940273e978fb41c7ada6a5f48eaf0ee072450fe",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java": "c648eb5f376d65186e47050a2762f00f7a91b069"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java": "c648eb5f376d65186e47050a2762f00f7a91b069",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java": "2321c0e4932d280807afb532bf2a61305f8088c6",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java": "500a27db2df72db71748efa87c96410cd8b33bbd",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java": "fd04f635c4070cd4037158d2309b15c5327e51c6",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/RenderThreadTaskHandler.java": "7dd445713ba843cc01341868f3a72ae9482f6aea",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java": "d741610226e6dd204c5d9cbcbae7fce7fe7b3e06",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java": "c0a198e09ea24ce35062e58e3b0809a2f892e030"
 }

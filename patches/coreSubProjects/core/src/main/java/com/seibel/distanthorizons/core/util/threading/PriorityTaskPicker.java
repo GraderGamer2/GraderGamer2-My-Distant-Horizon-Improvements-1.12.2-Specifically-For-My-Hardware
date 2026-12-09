@@ -28,7 +28,8 @@ public class PriorityTaskPicker
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
 	
-	private static final ScheduledExecutorService SCHEDULED_EXECUTOR_SERVICE = Executors.newScheduledThreadPool(1, new DhThreadFactory("Task Picker Re-queue Schedule", Thread.NORM_PRIORITY, true));
+	private static final ScheduledThreadPoolExecutor SCHEDULED_EXECUTOR_SERVICE = new ScheduledThreadPoolExecutor(1, new DhThreadFactory("Task Picker Re-queue Schedule", Thread.NORM_PRIORITY, true));
+	static { SCHEDULED_EXECUTOR_SERVICE.setRemoveOnCancelPolicy(true); }
 	/** 
 	 * If a thread is paused we can end up in a situation where
 	 * all the other pools are done, causing {@link PriorityTaskPicker#tryStartNextTask()}

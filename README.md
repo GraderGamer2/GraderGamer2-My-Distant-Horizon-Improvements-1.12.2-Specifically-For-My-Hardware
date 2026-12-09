@@ -15,3 +15,7 @@ See [initial performance investigation and reproducible test protocol](docs/PERF
 ## Consolidated candidate A1
 
 See [candidate changes](docs/CANDIDATE-A1.md). The original source remains immutable. CI builds the control first and then the candidate. Neither is a validated performance release yet.
+
+## Candidate A2
+
+A1 compiled successfully and the clean control matches all 1,007 DH-owned classes and all three recorded Linux native hashes. [A2 changes and aggressive compiler profile](docs/CANDIDATE-A2.md). Candidate A2 is unvalidated in game.

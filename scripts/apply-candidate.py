@@ -10,3 +10,7 @@ for name, expected in manifest.items():
 for name in manifest:
     shutil.copyfile(root / "patches" / name, src / name)
     print("Applied", name)
+
+# Tests are build-only; they are not included in the game JAR.
+test = root / "tests/GG2CandidateTest.java"
+shutil.copyfile(test, src / "coreSubProjects/core/src/test/java/tests/GG2CandidateTest.java")
