@@ -195,6 +195,21 @@ public class FullDataPointUtil
 	
 	public static String toString(long data) { return "[ID:" + getId(data) + ",Y:" + getBottomY(data) + ",Height:" + getHeight(data) + ",BlockLight:" + getBlockLight(data) + ",SkyLight:" + getSkyLight(data) + "]"; }
 	
+	/**
+	 * Returns the first point in a descending-bottom-Y column whose bottom is <= y,
+	 * or -1 if y is below the column. Caller checks the top to distinguish a gap.
+	 */
+	public static int findFirstBottomAtOrBelow(it.unimi.dsi.fastutil.longs.LongArrayList column, int y)
+	{
+		int low = 0, high = column.size();
+		final long[] data = column.elements();
+		while (low < high) {
+			int mid = (low + high) >>> 1;
+			if (getBottomY(data[mid]) > y) low = mid + 1;
+			else high = mid;
+		}
+		return low == column.size() ? -1 : low;
+	}
 	/** Remaps the biome/blockState ID of the given datapoint */
 	@Contract(pure = true)
 	public static long remap(int[] newIdByOldId, long data) throws IndexOutOfBoundsException

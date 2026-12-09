@@ -39,3 +39,7 @@ A5 compiled but packedTerrainRoundTrip failed. A6 handles the fastutil 8.2.1 laz
 ## A7 — lean English-only Linux releases
 
 Both installable Linux release variants retain only American English (`en_us.lang` and `en_us.json` if present), strip unsupported native platforms, remove inactive Blaze shader assets only when the Forge112 renderer stub is confirmed, remove SQL documentation (not SQL scripts), and remove directory entries emptied by stripping. All retained entries are byte-verified. License notices, GL shaders, textures, metadata, classes and database scripts remain. A6 compiler profiles and Java changes unchanged. [A7 notes](docs/CANDIDATE-A7.md).
+
+## A8 — render lookups, compression scratch and scheduler overhead
+
+Consolidated 27 pinned Java classes. Binary search for descending terrain columns replaces repeated linear top-block/side-light scans; bounded Zstd scratch is reused with each pooled context; mesh boundary checks use exact signed shifts; worker timing uses primitive thread-local storage. Snow cache published only after construction. Added three regression tests (13 Java total) and retained A7 English-only packaging and A6 compiler profiles. [A8 notes](docs/CANDIDATE-A8.md).

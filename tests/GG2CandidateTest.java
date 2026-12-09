@@ -151,4 +151,37 @@ public class GG2CandidateTest {
      if(count>0){longs.set(0,7L);shorts.set(0,(short)7);bytes.set(0,(byte)7);chars.set(0,(char)7);}
    }
  }
+
+ @Test public void descendingColumnLookupMatchesLinearSearch() throws Exception {
+   Random rng=new Random(882);
+   for(int trial=0;trial<128;trial++){
+     it.unimi.dsi.fastutil.longs.LongArrayList column=new it.unimi.dsi.fastutil.longs.LongArrayList();
+     int y=300;
+     for(int i=0;i<trial && y>5;i++){int height=1+rng.nextInt(5);y-=height;if(y<0)break;column.add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1,height,y,(byte)0,(byte)0));y-=rng.nextInt(3);}
+     for(int target=-1;target<=305;target++){
+       int expected=-1;
+       for(int j=0;j<column.size();j++)if(com.seibel.distanthorizons.core.util.FullDataPointUtil.getBottomY(column.getLong(j))<=target){expected=j;break;}
+       Assert.assertEquals(expected,com.seibel.distanthorizons.core.util.FullDataPointUtil.findFirstBottomAtOrBelow(column,target));
+     }
+   }
+ }
+ @Test public void compressionScratchConcurrentAndOversize() throws Exception {
+   ExecutorService pool=Executors.newFixedThreadPool(8);
+   try {
+     java.util.ArrayList<Future<?>> tasks=new java.util.ArrayList<>();
+     for(int worker=0;worker<8;worker++){final int id=worker;tasks.add(pool.submit(()->{
+       for(int size:new int[]{1,4096,65536,600000,131072,7}){
+         byte[] raw=new byte[size];new Random(size+id).nextBytes(raw);
+         ByteArrayList dst=new ByteArrayList();
+         try(DhDataOutputStream stream=DhDataOutputStream.create(EDhApiDataCompressionMode.Z_STD_BLOCK,dst)){stream.write(raw);}
+         Assert.assertArrayEquals(raw,Zstd.decompress(dst.toByteArray(),size));
+       }
+       return null;
+     }));}
+     for(Future<?> task:tasks)task.get(60,TimeUnit.SECONDS);
+   }finally{pool.shutdownNow();}
+ }
+ @Test public void powerOfTwoQuadBoundaryMatchesFloorDivision() {
+   for(int width:new int[]{16,2048})for(int x=Short.MIN_VALUE;x<=Short.MAX_VALUE;x++)Assert.assertEquals(Math.floorDiv(x,width),x>>Integer.numberOfTrailingZeros(width));
+ }
 }

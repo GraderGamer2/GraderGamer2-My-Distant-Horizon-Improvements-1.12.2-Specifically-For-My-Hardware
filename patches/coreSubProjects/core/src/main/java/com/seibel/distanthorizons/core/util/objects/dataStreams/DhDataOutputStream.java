@@ -40,7 +40,18 @@ import java.io.*;
  */
 public class DhDataOutputStream extends DataOutputStream
 {
-	private static final ArrayBlockingQueue<ZstdCompressCtx> COMPRESS_CONTEXTS = new ArrayBlockingQueue<>(16);
+	private static final int MAX_RETAINED_COMPRESS_BYTES = 512 * 1024;
+	private static final ArrayBlockingQueue<CompressScratch> COMPRESS_CONTEXTS = new ArrayBlockingQueue<>(16);
+	private static final class CompressScratch {
+		final ZstdCompressCtx context = new ZstdCompressCtx();
+		byte[] buffer = new byte[0];
+		byte[] destination(int required) {
+			if (required > MAX_RETAINED_COMPRESS_BYTES) return new byte[required];
+			if (buffer.length < required)
+				buffer = new byte[Math.min(MAX_RETAINED_COMPRESS_BYTES, Math.max(required, Math.max(256, buffer.length * 2)))];
+			return buffer;
+		}
+	}
 	private static final class ExposedByteStream extends ByteArrayOutputStream {
 		byte[] buffer() { return this.buf; }
 	}
@@ -139,18 +150,19 @@ public class DhDataOutputStream extends DataOutputStream
 				throw new IOException("Zstd frame too large: " + bound);
 			// The source buffer is passed directly; no full-size input clone.
 			// Keep the destination pool sized to actual compressed data.
-			byte[] dst = new byte[(int) bound];
-			ZstdCompressCtx ctx = COMPRESS_CONTEXTS.poll();
-			if (ctx == null) ctx = new ZstdCompressCtx();
+			CompressScratch scratch = COMPRESS_CONTEXTS.poll();
+			if (scratch == null) scratch = new CompressScratch();
+			ZstdCompressCtx ctx = scratch.context;
 			boolean success = false;
 			try {
+				byte[] dst = scratch.destination((int) bound);
 				ctx.setLevel(3);
 				int written = ctx.compressByteArray(dst, 0, (int) bound,
 						this.wrappedByteStream.buffer(), 0, sourceSize);
 				this.outputByteArray.addElements(0, dst, 0, written);
 				success = true;
 			} finally {
-				if (!success || !COMPRESS_CONTEXTS.offer(ctx)) ctx.close();
+				if (!success || !COMPRESS_CONTEXTS.offer(scratch)) ctx.close();
 			}
 		}
 		else

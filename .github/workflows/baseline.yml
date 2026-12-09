@@ -108,19 +108,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: A7-test-diagnostics
+          name: A8-test-diagnostics
           path: |
             ${{ runner.temp }}/dh-build/coreSubProjects/core/build/test-results/test/
             jit-effective-flags.txt
           if-no-files-found: warn
-      - name: Verify targeted A7 regression test results
+      - name: Verify targeted A8 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A7 regression tests not executed"
+          assert len(reports)==1, "A8 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=10 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=13 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -172,16 +172,16 @@ jobs:
           java -Xcheck:jni --enable-native-access=ALL-UNNAMED -Djava.library.path="$RUNNER_TEMP/empty-lib" -Djava.io.tmpdir="$RUNNER_TEMP/smoke-tmp" -cp "$RUNNER_TEMP:$jar:$RUNNER_TEMP/slf4j-api.jar" ShadedNativeSmoke baseline "$RUNNER_TEMP/exchange"
       - uses: actions/upload-artifact@v4
         with:
-          name: A7-linux-x86_64
+          name: A8-linux-x86_64
           path: linux-dist/
       - name: Publish Linux-only candidate release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A7-linux-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A8-linux-${GITHUB_SHA:0:7}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A7 Linux x86-64 English-only" --notes "Original Linux native binaries, optimized Java code, American English only. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A7.md."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A8 Linux x86-64 English-only" --notes "Original Linux native binaries, optimized Java code, American English only. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A8.md."
           fi
           gh release upload "$tag" linux-dist/* --clobber
 
@@ -264,15 +264,15 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A7-linux-zen3-native
+          name: A8-linux-zen3-native
           path: zen3/
       - name: Publish Zen3 candidate release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A7-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A8-zen3-${GITHUB_SHA:0:7}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A7 Linux Zen 3 English-only" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 and American English only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A8 Linux Zen 3 English-only" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 and American English only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
           fi
           gh release upload "$tag" zen3/* --clobber
