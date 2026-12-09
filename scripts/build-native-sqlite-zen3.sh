@@ -47,6 +47,10 @@ cp src/main/resources/org/sqlite/native/Linux/x86_64/libsqlitejdbc.so "$dest/"
 # Forward the same build dependency to the integration job, not the public mod.
 cp target/classpath/slf4j-api.jar "$dest/slf4j-api.jar"
 (cd "$dest" && sha256sum slf4j-api.jar > SLF4J-SHA256SUMS)
+# Do not ship a library depending on a newer libatomic runtime.
+if readelf -d "$dest/libsqlitejdbc.so" | grep -E 'NEEDED.*libatomic'; then
+  echo "Unexpected libatomic runtime dependency" >&2; exit 1
+fi
 nm -D --defined-only "$dest/libsqlitejdbc.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dh_1sqlite_core_NativeDB_' "$dest/exported-symbols.txt"
 { git rev-parse HEAD; "$cc" --version; cat VERSION; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"

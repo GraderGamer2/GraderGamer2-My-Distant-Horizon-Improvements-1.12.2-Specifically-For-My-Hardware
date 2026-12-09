@@ -13,3 +13,7 @@ Build exact GCC 16.2.0 stable C toolchain from official GNU source (SHA-512 pinn
 - Vertex loop hoists invariant quad byte size and list length. No change to vertex layout or GPU scheduling.
 
 22 Java tests, 2 packaging tests, extra LZ4/XXHash smoke checks; cache initialization test alone is not a full equivalence proof. Existing packed terrain roundtrip covers serializer. No settings, visual quality, SQL schema, updater, language, platform or scheduling changes. Actual GCC16 output and gameplay performance unverified until CI and owner's tests. Prepared statement caches, direct modded wrapper bypass, bulk lighting mutation, native LZ4 rebuild and manual SIMD remain deferred pending evidence.
+
+## A12 outcome
+
+Run 48253565625: Java baseline and 22 regression tests passed; GCC installed only compiler/libgcc and failed the link probe (`cannot find -latomic_asneeded`). Native jobs and publication skipped. A12 was not released. A13 supersedes it with full bootstrap and enabled target-runtime installation. A11 remains the latest gameplay-tested release.

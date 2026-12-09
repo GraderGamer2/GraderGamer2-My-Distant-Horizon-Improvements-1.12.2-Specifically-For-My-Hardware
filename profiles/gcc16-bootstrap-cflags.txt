@@ -1,0 +1,10 @@
+-O3
+-march=x86-64-v3
+-mtune=generic
+-flto=auto
+-fipa-pta
+-fipa-cp-clone
+-finline-functions
+-fno-semantic-interposition
+-falign-functions=32
+-falign-loops=32

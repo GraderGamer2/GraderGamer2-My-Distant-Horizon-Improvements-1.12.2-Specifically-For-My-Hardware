@@ -35,6 +35,10 @@ test "${#sources[@]}" -ge 30
   -Isrc/main/native/compress -Isrc/main/native/decompress -Isrc/main/native/dictBuilder \
   -static-libgcc -Wl,--version-script=libzstd-jni.so.map -Wl,-Bsymbolic -Wl,-z,relro,-z,now \
   "${sources[@]}" -o "$dest/libzstd-jni_dh-1.6.0-1.so"
+# Do not ship a library depending on a newer libatomic runtime.
+if readelf -d "$dest/libzstd-jni_dh-1.6.0-1.so" | grep -E 'NEEDED.*libatomic'; then
+  echo "Unexpected libatomic runtime dependency" >&2; exit 1
+fi
 nm -D --defined-only "$dest/libzstd-jni_dh-1.6.0-1.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dhcomgithubluben_zstd_' "$dest/exported-symbols.txt"
 { git rev-parse HEAD; "$cc" --version; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; } > "$dest/provenance.txt"

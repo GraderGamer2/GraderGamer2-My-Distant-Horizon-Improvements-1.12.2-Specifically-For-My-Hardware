@@ -146,27 +146,18 @@ public class DhLightingEngine
 			
 			// generate the list of chunk pos we need,
 			// currently a 3x3 grid
-			HashSet<DhChunkPos> requestedAdjacentPositions = new HashSet<>(9);
-			for (int xOffset = -1; xOffset <= 1; xOffset++)
-			{
-				for (int zOffset = -1; zOffset <= 1; zOffset++)
-				{
-					DhChunkPos adjacentPos = new DhChunkPos(centerChunkPos.getX() + xOffset, centerChunkPos.getZ() + zOffset);
-					requestedAdjacentPositions.add(adjacentPos);
-				}
-			}
-			
-			
+			int remainingAdjacent = 0x1ff; // 9 distinct positions in the 3x3 grid
+
 			// find all adjacent chunks
 			// and get any necessary info from them
 			for (int chunkIndex = 0; chunkIndex < nearbyChunkList.size(); chunkIndex++) // using iterators in high traffic areas can cause GC issues due to allocating a bunch of iterators, use an indexed for-loop instead
 			{
 				IChunkWrapper neighborChunk = nearbyChunkList.get(chunkIndex);
-				if (neighborChunk != null 
-					&& requestedAdjacentPositions.contains(neighborChunk.getChunkPos()))
+				int positionBit = neighborChunk == null ? 0 : adjacentPositionBit(centerChunkPos, neighborChunk.getChunkPos());
+				if ((remainingAdjacent & positionBit) != 0)
 				{
-					// remove the newly found position
-					requestedAdjacentPositions.remove(neighborChunk.getChunkPos());
+					// Remove this position, preserving input order and duplicate suppression.
+					remainingAdjacent &= ~positionBit;
 					
 					// add the adjacent chunk
 					adjacentChunkHolder.add(neighborChunk);
@@ -255,7 +246,7 @@ public class DhLightingEngine
 				}
 				
 				
-				if (requestedAdjacentPositions.isEmpty())
+				if (remainingAdjacent == 0)
 				{
 					// we found every chunk we needed, we don't need to keep iterating
 					break;
@@ -310,6 +301,15 @@ public class DhLightingEngine
 		return posIterations;
 	}
 	
+	private static int adjacentPositionBit(DhChunkPos center, DhChunkPos pos)
+	{
+		// Original HashSet contains only exact DhChunkPos instances.
+		if (pos == null || pos.getClass() != DhChunkPos.class) return 0;
+		int dx = pos.getX() - center.getX(), dz = pos.getZ() - center.getZ();
+		if (dx < -1 || dx > 1 || dz < -1 || dz > 1) return 0;
+		return 1 << ((dx + 1) * 3 + dz + 1);
+	}
+
 	/** Applies each {@link LightPos} from the queue to the given set of {@link IChunkWrapper}'s. */
 	private int propagateChunkLightPosList(
 			StableLightPosStack lightPosQueue, AdjacentChunkHolder adjacentChunkHolder,
@@ -368,7 +368,6 @@ public class DhLightingEngine
 				for (EDhDirection direction : EDhDirection.ALL) // since this is an array instead of an ArrayList this advanced for-loop shouldn't cause any GC issues
 				{
 					lightPos.mutateOffset(direction, neighbourBlockPos);
-					neighbourBlockPos.mutateToChunkRelativePos(relNeighbourBlockPos);
 					
 					
 					// only continue if the light position is inside one of our chunks
@@ -379,6 +378,7 @@ public class DhLightingEngine
 						continue;
 					}
 					
+					neighbourBlockPos.mutateToChunkRelativePos(relNeighbourBlockPos);
 					if (relNeighbourBlockPos.getY() < neighbourChunk.getMinNonEmptyHeight()
 						|| relNeighbourBlockPos.getY() >= neighbourChunk.getExclusiveMaxBuildHeight())
 					{

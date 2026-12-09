@@ -285,4 +285,42 @@ public class GG2CandidateTest {
    Assert.assertEquals(64,((byte[])values.get(scratch)).length);
    for(byte v:(byte[])values.get(scratch))Assert.assertEquals(0,v);
  }
+
+ @Test public void adjacentMaskMatchesOriginalSetIncludingWraparound() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.generation.DhLightingEngine.class;
+   Class<?> pos=com.seibel.distanthorizons.core.pos.DhChunkPos.class;
+   java.lang.reflect.Method m=c.getDeclaredMethod("adjacentPositionBit",pos,pos);m.setAccessible(true);
+   for(int x:new int[]{0,-88,Integer.MAX_VALUE,Integer.MIN_VALUE})for(int z:new int[]{0,34,Integer.MAX_VALUE}){
+     com.seibel.distanthorizons.core.pos.DhChunkPos center=new com.seibel.distanthorizons.core.pos.DhChunkPos(x,z);
+     java.util.HashSet<com.seibel.distanthorizons.core.pos.DhChunkPos> expected=new java.util.HashSet<>();
+     for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)expected.add(new com.seibel.distanthorizons.core.pos.DhChunkPos(x+dx,z+dz));
+     int mask=511;
+     for(int pass=0;pass<2;pass++)for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++){
+       com.seibel.distanthorizons.core.pos.DhChunkPos candidate=new com.seibel.distanthorizons.core.pos.DhChunkPos(x+dx,z+dz);
+       int bit=(Integer)m.invoke(null,center,candidate);
+       Assert.assertEquals(expected.remove(candidate),(mask&bit)!=0);mask&=~bit;
+     }
+     Assert.assertEquals(0,mask);
+   }
+ }
+ @Test public void airClassificationCacheHandlesCollisions() throws Exception {
+   Class<?> c=Class.forName("com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2$MergeScratch");
+   java.lang.reflect.Constructor<?> ctor=c.getDeclaredConstructor();ctor.setAccessible(true);
+   Object scratch=ctor.newInstance();
+   Class<?> wrapper=com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper.class;
+   final int[] calls={0};
+   com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap mapping=new com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap(0L) {
+     @Override public com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper getBlockStateWrapper(int id) {
+       calls[0]++;
+       return (com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper)java.lang.reflect.Proxy.newProxyInstance(wrapper.getClassLoader(),new Class[]{wrapper},(proxy,method,args)->{
+         if(method.getName().equals("isAir"))return id==0;
+         throw new AssertionError(method.getName());
+       });
+     }
+   };
+   java.lang.reflect.Method m=c.getDeclaredMethod("isAir",com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap.class,int.class);m.setAccessible(true);
+   Assert.assertEquals(true,m.invoke(scratch,mapping,0));Assert.assertEquals(true,m.invoke(scratch,mapping,0));Assert.assertEquals(1,calls[0]);
+   Assert.assertEquals(false,m.invoke(scratch,mapping,64));Assert.assertEquals(2,calls[0]);
+   Assert.assertEquals(true,m.invoke(scratch,mapping,0));Assert.assertEquals(3,calls[0]);
+ }
 }

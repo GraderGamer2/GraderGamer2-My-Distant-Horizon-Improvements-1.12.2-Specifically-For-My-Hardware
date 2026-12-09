@@ -339,9 +339,11 @@ public class FullDataSourceV2DTO
 				compressedOut.writeShort(columnLength);
 				
 				// write column data (will be skipped if no data was present)
-				for (int y = 0; y < columnLength; y++)
+				if (columnLength > 0)
 				{
-					compressedOut.writeLong(dataColumn.getLong(y));
+					long[] values = dataColumn.elements();
+					for (int y = 0; y < columnLength; y++)
+						compressedOut.writeLong(values[y]);
 				}
 			}
 		}

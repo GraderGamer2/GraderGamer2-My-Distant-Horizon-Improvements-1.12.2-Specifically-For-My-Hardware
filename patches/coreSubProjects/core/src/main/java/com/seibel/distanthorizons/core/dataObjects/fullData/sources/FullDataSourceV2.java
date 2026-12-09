@@ -790,10 +790,12 @@ public class FullDataSourceV2
 		int[] mergeBlockLights = scratch.blockLights;
 		int[] mergeSkyLights = scratch.skyLights;
 		
-		for (int yIndex = 0; yIndex < yTransitions.size() - 1; yIndex++)
+		final int transitionCount = yTransitions.size();
+		final int[] transitionValues = yTransitions.elements();
+		for (int yIndex = 0; yIndex < transitionCount - 1; yIndex++)
 		{
-			int sliceMinY = yTransitions.getInt(yIndex);
-			int sliceMaxY = yTransitions.getInt(yIndex + 1);
+			int sliceMinY = transitionValues[yIndex];
+			int sliceMaxY = transitionValues[yIndex + 1];
 			int sliceHeight = sliceMaxY - sliceMinY;
 			
 			// Sample at the midpoint of this slice
@@ -822,7 +824,7 @@ public class FullDataSourceV2
 				// move the index down if we've passed the current datapoint
 				while (currentIndices[i] >= 0)
 				{
-					long datapoint = column.getLong(currentIndices[i]);
+					long datapoint = column.elements()[currentIndices[i]];
 					int inputMinY = FullDataPointUtil.getBottomY(datapoint);
 					int inputMaxY = inputMinY + FullDataPointUtil.getHeight(datapoint);
 					

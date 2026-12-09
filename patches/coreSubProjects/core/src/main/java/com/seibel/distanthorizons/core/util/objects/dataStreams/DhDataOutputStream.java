@@ -56,10 +56,10 @@ public class DhDataOutputStream extends DataOutputStream
 	private static final class ExposedByteStream extends ByteArrayOutputStream {
 		private boolean recycled;
 		ExposedByteStream(boolean pooled) {
-			super(32);
+			super(pooled ? 0 : 32);
 			if (pooled) {
 				byte[] cached = SOURCE_BUFFERS.poll();
-				if (cached != null) this.buf = cached;
+				this.buf = cached != null ? cached : new byte[256];
 			}
 		}
 		byte[] buffer() { return this.buf; }

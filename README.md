@@ -75,3 +75,7 @@ A10 passed CI and the owner reported faster initial LOD loading. A11 keeps A9/A1
 ## A12 — GCC 16.2.0 and further hot-path work
 
 Upgrade both rebuilt native libraries to checksum-pinned GCC 16.2.0, shared compiler cache/artifact, retain Zen 3 flags. Further optimize air classifications, lighting scratch use, packed lighting serialization, compression source buffers and mesh loop invariants. [A12 notes](docs/CANDIDATE-A12.md). A11 remains latest owner-confirmed checkpoint; A9/A10 retained.
+
+## A13 — self-bootstrapped compiler and further refinements
+
+A12 passed Java tests but its incomplete GCC runtime installation failed at link probe; A13 supersedes it. Three-stage GCC 16.2.0 bootstrap with LTO and aggressive portable host optimization, full target runtime installation, persistent profile-keyed cache, additional exact terrain/lighting/serialization optimizations. [A13 notes](docs/CANDIDATE-A13.md). A11 remains the latest gameplay checkpoint and A9 the designated fallback.
