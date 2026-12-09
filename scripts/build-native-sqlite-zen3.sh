@@ -26,6 +26,18 @@ bash "$script_dir/fetch-slf4j.sh" target/classpath/slf4j-api.jar
 make jni-header OS_NAME=Linux OS_ARCH=x86_64
 python3 - <<'PY'
 from pathlib import Path
+# SQLite-JDBC injects this call before appending the function definition.
+# GCC 14+ rejects implicit function declarations; retain the exact call
+# and add the matching block-scope prototype (no diagnostic suppression).
+makefile = Path("Makefile")
+extension = Path("src/main/ext/extension-functions.c")
+original = "if(!db->mallocFailed && rc==SQLITE_OK){ rc = RegisterExtensionFunctions(db); }"
+corrected = "if(!db->mallocFailed && rc==SQLITE_OK){ extern int RegisterExtensionFunctions(sqlite3 *db); rc = RegisterExtensionFunctions(db); }"
+recipe = makefile.read_text()
+if recipe.count(original) != 1 or extension.read_text().count("int RegisterExtensionFunctions(sqlite3 *db){") != 1:
+    raise SystemExit("Pinned SQLite-JDBC extension-registration recipe/signature changed")
+makefile.write_text(recipe.replace(original, corrected, 1))
+print("Applied GCC-compatible SQLite extension registration prototype")
 for p in [Path("src/main/java/org/sqlite/core/NativeDB.c"),Path("target/common-lib/NativeDB.h")]:
     b=p.read_bytes()
     p.write_bytes(b.replace(b"org/sqlite",b"dh_sqlite").replace(b"org_sqlite",b"dh_1sqlite"))
@@ -53,5 +65,5 @@ if readelf -d "$dest/libsqlitejdbc.so" | grep -E 'NEEDED.*libatomic'; then
 fi
 nm -D --defined-only "$dest/libsqlitejdbc.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dh_1sqlite_core_NativeDB_' "$dest/exported-symbols.txt"
-{ git rev-parse HEAD; "$cc" --version; cat VERSION; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"
+{ git rev-parse HEAD; "$cc" --version; cat VERSION; echo "SQLite extension registration: explicit matching forward declaration"; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"
 (cd "$dest" && sha256sum *.so > SHA256SUMS)
