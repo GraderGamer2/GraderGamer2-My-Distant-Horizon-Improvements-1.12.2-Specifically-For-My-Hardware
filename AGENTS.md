@@ -1,0 +1,11 @@
+# Development rules
+
+Read README.md, docs/BASELINE.md and reference/owner-3.4.1.json first. This is a clean project, not a continuation of R1–R11. Preserve the exact owner JAR as the performance control. Official source must match its embedded commit and recursive submodule revisions. Do not substitute a release tag or main branch. A successful compile is not evidence of equivalent gameplay.
+
+Target: Minecraft 1.12.2 Forge/Cleanroom, Debian 13 Linux x86_64, Ryzen 7 7735HS and Radeon 680M, custom Java 25 runtime. Preserve upstream Java bytecode target and game compatibility. Keep the installable filename identical to the official version.
+
+1. Establish the unmodified baseline, compare class and native fingerprints, explain any mismatch. No optimization patches before baseline validation.
+2. Test the exact owner JAR and clean rebuilt baseline on separate copies of one world seed, same settings, route, warmup and LOD cache state; report ordinary chunk load, DH LOD completion, frame times, server tick time and CPU/thermal behavior.
+3. Only then remove unwanted external update functionality; preserve multiplayer networking, diagnostics and storage. Confirm terrain class/native bytes unchanged where feasible.
+4. Profile actual slow paths, design measured changes, verify frame/database compatibility and test gameplay again. Do not use microbenchmarks as proof of whole-game performance.
+5. Keep source and licensing accessible, document decisions and changes, use one consolidated CI build per tested candidate. No unnecessary runtime monitoring, telemetry, forced config or dependency changes. Do not automatically import old patches or aggressively tune native libraries before evidence.

@@ -1,0 +1,46 @@
+{
+  "filename": "DistantHorizons-3.4.1-1.12.2-forge.jar",
+  "size": 47846633,
+  "sha256": "330796ad5b2ca15338b0617cdf4e3b1de089892d795f16d35ce10d524673bc94",
+  "sha1": "6cff0c177aa2db35ed608ce18d7082d41040bc96",
+  "commit": "b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d",
+  "branch": "main",
+  "build_source": "User",
+  "version": "3.4.1",
+  "minecraft": "1.12.2",
+  "class_groups": {
+    "all": {
+      "count": 1007,
+      "sha256": "2cd81f733524a3eae1d12157ed2966b525ce323f79cd4bef0e21e53d82663bbf"
+    },
+    "api": {
+      "count": 176,
+      "sha256": "e5dcea54fe9263e0b6e67f8ed8e5411d97d4c9bbefb536359ae5e2526cba26eb"
+    },
+    "common": {
+      "count": 189,
+      "sha256": "8b8b525ab45a908430263a09b8271b7810980a97eb5ee393bcf9f46b7c500d0f"
+    },
+    "core": {
+      "count": 526,
+      "sha256": "b1114f9e81996bf926bcd6fea9e27bdb24fb52e8b191eeefc5ff4c337b48f362"
+    },
+    "coreapi": {
+      "count": 17,
+      "sha256": "5df55bd8ce38b45c8ea1223a8a7fe11a3620d89228cdbf523d869c30dbe515b9"
+    },
+    "forge112": {
+      "count": 32,
+      "sha256": "bc82f4cf90a2ded844c614bae5819678c6cce23b6b6c72486cdaf808be8f2d34"
+    },
+    "lwjgl": {
+      "count": 67,
+      "sha256": "0519f490b38048cabedd5c2ddef18489e409486774860d69288460df240c0270"
+    }
+  },
+  "native_sha256": {
+    "linux/amd64/libzstd-jni_dh-1.6.0-1.so": "03d318458dc95ada3c87f5690c9970361997eda5a9c7058421cdef197d791717",
+    "dh_sqlite/native/Linux/x86_64/libsqlitejdbc.so": "803aa7d3a317bd523402e6460eee2cb7b0e4d53697da58bef1bd94e13dd5c49f",
+    "DistantHorizons/libraries/jpountz/util/linux/amd64/liblz4-java.so": "9008c9b9ae43485c1b6a2c87e3109b1b6ec99684f5f6b3b935026dc001fed77f"
+  }
+}

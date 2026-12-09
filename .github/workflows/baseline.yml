@@ -1,0 +1,88 @@
+name: Exact 3.4.1 source intake and baseline
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/baseline.yml', 'scripts/**', 'reference/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dh-341-baseline
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact JAR commit and pinned submodules
+        run: bash scripts/fetch-source.sh "$RUNNER_TEMP/dh-source" "$GITHUB_WORKSPACE/dist-source"
+      - name: Archive tracked source including core
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/dh-source"
+          git -C "$src" ls-files --recurse-submodules -z | tar -C "$src" --null -T - -czf "$GITHUB_WORKSPACE/dist-source/dh-3.4.1-exact-source.tar.gz"
+          (cd dist-source && sha256sum *.tar.gz *.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-source-3.4.1
+          path: dist-source/
+          if-no-files-found: error
+      - name: Store readable immutable source snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          snapshot="$RUNNER_TEMP/source-snapshot"
+          mkdir "$snapshot"
+          tar -C "$snapshot" -xzf dist-source/dh-3.4.1-exact-source.tar.gz
+          cp dist-source/source-provenance.txt "$snapshot/GG2-SOURCE-PROVENANCE.txt"
+          git -C "$snapshot" init -b upstream-3.4.1-b2dd05e
+          git -C "$snapshot" config user.name "github-actions[bot]"
+          git -C "$snapshot" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$snapshot" add -f .
+          git -C "$snapshot" commit -m "Exact upstream snapshot b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d, recursive submodules"
+          remote="https://github.com/$GITHUB_REPOSITORY.git"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          ref="refs/heads/upstream-3.4.1-b2dd05e"
+          existing="$(git -c http.extraheader="AUTHORIZATION: basic $auth" ls-remote "$remote" "$ref")"
+          if [[ -n "$existing" ]]; then
+            git -C "$snapshot" -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth=1 "$remote" "$ref"
+            git -C "$snapshot" diff --exit-code HEAD FETCH_HEAD
+          else
+            git -C "$snapshot" -c http.extraheader="AUTHORIZATION: basic $auth" push "$remote" "HEAD:$ref"
+          fi
+  baseline:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch exact original source for clean build
+        run: bash scripts/fetch-source.sh "$RUNNER_TEMP/dh-build" "$GITHUB_WORKSPACE/dist"
+      - name: Compile unmodified Forge 1.12.2
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/dh-build"
+          bash gradlew --no-daemon build -PmcVer=1.12.2 -PinfoGitCommit=b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d -PinfoGitBranch=main -PinfoBuildSource=User -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_25_X64
+      - name: Compare clean JAR with owner reference fingerprints
+        run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unmodified-baseline-3.4.1
+          path: dist/
+          if-no-files-found: error

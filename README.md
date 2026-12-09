@@ -1,3 +1,11 @@
 # Distant Horizons 3.4.1 — hardware-specific development
 
-Clean restart for Minecraft 1.12.2 Forge/Cleanroom on Ryzen 7 7735HS (Zen 3+) and Radeon 680M. No previous 3.4.0 patches are inherited. First establish exact source provenance and an unmodified baseline against the owner's uploaded CurseForge JAR. No performance claims until matched gameplay tests.
+Fresh restart for Minecraft 1.12.2 Forge/Cleanroom on AMD Ryzen 7 7735HS (Zen 3+) and Radeon 680M. No previous 3.4.0 patches or native rebuilds are inherited.
+
+## Baseline first
+
+The owner supplied the CurseForge JAR `DistantHorizons-3.4.1-1.12.2-forge.jar`. It declares source commit `b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d` (main, User). SHA-256 and class/native fingerprints are recorded in [reference/owner-3.4.1.json](reference/owner-3.4.1.json).
+
+Official [GitLab source](https://gitlab.com/distant-horizons-team/distant-horizons) is fetched by exact commit, including the original pinned core submodule. The workflow archives tracked source and mirrors it to `upstream-3.4.1-b2dd05e`; no current main or nearby tag is substituted. A second job compiles the unchanged source and compares the result with the reference JAR. The source mirror and baseline build are pending CI. No optimized release is published.
+
+See [source intake and binary findings](docs/BASELINE.md) and [development rules](AGENTS.md). Upstream license and notices will be included in the source snapshot. Do not use the previous fork as a source of truth.
