@@ -156,6 +156,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
+      - name: Restore pinned build dependency cache
+        if: matrix.library == 'sqlite'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/gg2-build-deps
+          key: slf4j-api-1.7.36-d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0
       - name: Build relocated native library with GCC
         run: bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
       - uses: actions/upload-artifact@v4
@@ -213,7 +219,7 @@ jobs:
           set -euo pipefail
           # Reuse the dependency already fetched by the SQLite build; no Maven request here.
           (cd sqlite && sha256sum --check SLF4J-SHA256SUMS)
-          test -s sqlite/slf4j-api.jar
+          printf '%s  %s\n' 'd3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0' sqlite/slf4j-api.jar | sha256sum --check
           cp sqlite/slf4j-api.jar "$RUNNER_TEMP/slf4j-api.jar"
           javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
           mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"

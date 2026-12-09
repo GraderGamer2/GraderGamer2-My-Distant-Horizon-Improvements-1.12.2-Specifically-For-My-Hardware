@@ -2,7 +2,8 @@
 set -euo pipefail
 dest="$(realpath -m "${1:?output directory}")"
 mkdir -p "$dest"
-profile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../profiles" && pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+profile_dir="$(cd "$script_dir/../profiles" && pwd)"
 mapfile -t native_cflags < "$profile_dir/zen3-native-cflags.txt"
 mapfile -t native_ldflags < "$profile_dir/zen3-native-ldflags.txt"
 cc="${CC:-gcc}"
@@ -20,7 +21,7 @@ git -C "$src" checkout --detach FETCH_HEAD
 test "$(git -C "$src" rev-parse HEAD)" = 94c0ea142dccd729c9a56833704743d74602e58c
 cd "$src"
 mkdir -p target/classpath
-curl -fL --retry 4 -o target/classpath/slf4j-api.jar https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
+bash "$script_dir/fetch-slf4j.sh" target/classpath/slf4j-api.jar
 make jni-header OS_NAME=Linux OS_ARCH=x86_64
 python3 - <<'PY'
 from pathlib import Path
