@@ -56,6 +56,10 @@ The A8 build passed all CI jobs. The separate original-native fallback publishin
 
 ## A9 — restore upstream scheduling and retain safe-path optimizations
 
-A8's cold-world logs raised a potential generation regression despite queue microbenchmarks. A9 removes eight scheduling/timing overlays, protects ten upstream classes with source and compiled bytecode gates, retains 19 Java patches, the native Zen 3 profiles and the single English-only Linux release. [A9 regression response and A/B protocol](docs/CANDIDATE-A9.md). In-game performance is not yet validated.
+A8's cold-world logs raised a potential generation regression despite queue microbenchmarks. A9 removes eight scheduling/timing overlays, protects ten upstream classes with source and compiled bytecode gates, retains 19 Java patches, the native Zen 3 profiles and the single English-only Linux release. [A9 regression response and A/B protocol](docs/CANDIDATE-A9.md). Initial in-game validation subsequently reported faster cold-world LOD loading than A8; superiority over official DH is not established.
 
 A9 updater cleanup: removed executable self-update and release-fetch implementations, including GitLab constructor requests and Modrinth changelog fetching. Compatibility-only facades remain, updater settings are hidden and default off. Native, scheduler and packaging gates remain unchanged; 11 Java regression tests. Multiplayer and general-purpose networking are retained.
+
+## Known-good checkpoint — A9
+
+The owner reports visibly faster initial terrain/LOD generation than A8 on December 9, 2026. A9 passed all CI gates. Use [A9 as the rollback and comparison checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md); retain upstream scheduling behavior. The observation is qualitative, not a controlled proof of improved throughput over official 3.4.1.

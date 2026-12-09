@@ -26,3 +26,7 @@ Fresh worlds with identical seed, spawn, settings, JVM options and duration; ena
 
 ## Updater cleanup follow-up
 Replaced SelfUpdater, ModrinthGetter and GitlabGetter with offline compatibility facades (no private download/update implementation, remote metadata/changelog calls or file deletion). Hide updater category and entries via ONLY_IN_API, default checks off. Old TOML keys may remain as inert legacy settings. Keep common GUI classes for linkage compatibility, WebDownloader and unrelated networking intact. Added a regression test checking update return values, empty offline metadata and preservation of a temporary JAR. 22 overlays now, including three additional cleanup-only classes, 11 Java tests. No performance claim for removing dormant code.
+
+## Owner gameplay validation — December 9, 2026
+
+A9 passed CI and the owner reported visibly faster initial fresh-world chunk/LOD generation than A8. See [known-good gameplay checkpoint](A9-GAMEPLAY-CHECKPOINT.md) for build identity, observations, limitations and future comparison policy. A9 is the rollback reference; superiority to official DH remains unverified.
