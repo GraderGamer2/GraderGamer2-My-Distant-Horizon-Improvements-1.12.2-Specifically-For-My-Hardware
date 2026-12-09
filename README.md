@@ -6,6 +6,8 @@ Fresh restart for Minecraft 1.12.2 Forge/Cleanroom on AMD Ryzen 7 7735HS (Zen 3+
 
 The owner supplied the CurseForge JAR `DistantHorizons-3.4.1-1.12.2-forge.jar`. It declares source commit `b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d` (main, User). SHA-256 and class/native fingerprints are recorded in [reference/owner-3.4.1.json](reference/owner-3.4.1.json).
 
-Official [GitLab source](https://gitlab.com/distant-horizons-team/distant-horizons) is fetched by exact commit, including the original pinned core submodule. The workflow archives tracked source and mirrors it to `upstream-3.4.1-b2dd05e`; no current main or nearby tag is substituted. A second job compiles the unchanged source and compares the result with the reference JAR. The source mirror and baseline build are pending CI. No optimized release is published.
+Official [GitLab source](https://gitlab.com/distant-horizons-team/distant-horizons) is fetched by exact commit, including the original pinned core submodule. The workflow archives tracked source and mirrors it to `upstream-3.4.1-b2dd05e`; no current main or nearby tag is substituted. A second job compiles the unchanged source and compares the result with the reference JAR. Source acquisition and the readable source mirror succeeded; the clean baseline build was still running at the initial review. No optimized release is published.
 
 See [source intake and binary findings](docs/BASELINE.md) and [development rules](AGENTS.md). Upstream license and notices will be included in the source snapshot. Do not use the previous fork as a source of truth.
+
+See [initial performance investigation and reproducible test protocol](docs/PERFORMANCE.md). No runtime code has been changed.
