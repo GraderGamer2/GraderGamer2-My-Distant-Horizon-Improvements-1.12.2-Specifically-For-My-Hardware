@@ -1,0 +1,74 @@
+name: Experimental GCC 16.2.0 self-hosted stage 3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gcc16-stage3.yml', 'toolchain-experiments/gcc16-stage3.sh']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: gcc16-stage3-experiment
+  cancel-in-progress: false
+jobs:
+  stage3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev libisl-dev zlib1g-dev flex bison texinfo xz-utils zstd
+          bash -n toolchain-experiments/gcc16-stage3.sh
+      - uses: actions/cache/restore@v4
+        id: stage3-cache
+        with:
+          path: ~/gg2-gcc-16.2.0-self-stage3
+          key: gcc16-experimental-stage3-ubuntu2404-${{ hashFiles('toolchain-experiments/gcc16-stage3.sh', 'toolchain-experiments/gcc16-stage2.sh', 'scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
+      - uses: actions/cache/restore@v4
+        id: stage2-cache
+        if: steps.stage3-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/gg2-gcc-16.2.0-self-stage2
+          key: gcc16-experimental-stage2-ubuntu2404-1fd8819217205aff80203184eeaa2b69f708043ad006199a38bacb6f2e950f45
+      - uses: actions/download-artifact@v4
+        if: steps.stage3-cache.outputs.cache-hit != 'true' && steps.stage2-cache.outputs.cache-hit != 'true'
+        with:
+          name: gcc16-experimental-self-stage2
+          path: stage2-artifact
+          github-token: ${{ github.token }}
+          run-id: 48302688214
+      - name: Recover successful stage 2 artifact if cache was evicted
+        if: steps.stage3-cache.outputs.cache-hit != 'true' && steps.stage2-cache.outputs.cache-hit != 'true'
+        run: tar -I zstd -xf stage2-artifact/gcc16-self-stage2.tar.zst -C "$HOME"
+      - name: Validate cached stage 2
+        if: steps.stage3-cache.outputs.cache-hit != 'true'
+        run: bash toolchain-experiments/gcc16-stage2.sh verify-stage2 "$HOME/gg2-gcc-16.2.0-self-stage2"
+      - name: Self-host stage 3 and compare four previously mismatched GCC objects
+        if: steps.stage3-cache.outputs.cache-hit != 'true'
+        run: bash toolchain-experiments/gcc16-stage3.sh stage3 "$HOME/gg2-gcc-16.2.0-self-stage3"
+      - name: Verify stage 3 and comparison report
+        run: bash toolchain-experiments/gcc16-stage3.sh verify-stage3 "$HOME/gg2-gcc-16.2.0-self-stage3"
+      - name: Save validated stage 3 immediately
+        if: steps.stage3-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/gg2-gcc-16.2.0-self-stage3
+          key: ${{ steps.stage3-cache.outputs.cache-primary-key }}
+      - name: Archive experimental stage 3 compiler
+        run: tar -I 'zstd -3 -T0' -cf gcc16-self-stage3.tar.zst -C "$HOME" gg2-gcc-16.2.0-self-stage3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gcc16-experimental-self-stage3
+          path: gcc16-self-stage3.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gcc16-stage3-comparison
+          path: stage3-report/
+          if-no-files-found: warn
