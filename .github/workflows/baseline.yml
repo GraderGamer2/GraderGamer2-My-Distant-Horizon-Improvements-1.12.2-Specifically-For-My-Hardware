@@ -139,52 +139,6 @@ jobs:
           path: candidate/
           if-no-files-found: error
 
-  release-linux:
-    needs: baseline
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: actions/download-artifact@v4
-        with:
-          name: aggressive-candidate-3.4.1
-          path: standard/
-      - name: Verify Linux packaging regression
-        run: python3 tests/test_package_linux.py
-      - name: Strip unsupported natives and non-US-English resources
-        run: |
-          python3 scripts/package-linux.py standard linux-dist
-          cp profiles/zen3-aggressive-jit.txt linux-dist/
-      - name: Smoke test Linux-only JAR
-        run: |
-          set -euo pipefail
-          curl -fL --retry 4 -o "$RUNNER_TEMP/slf4j-api.jar" https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
-          javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
-          mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"
-          jar=$(find "$PWD/linux-dist" -name '*.jar' -print -quit)
-          java -Xcheck:jni --enable-native-access=ALL-UNNAMED -Djava.library.path="$RUNNER_TEMP/empty-lib" -Djava.io.tmpdir="$RUNNER_TEMP/smoke-tmp" -cp "$RUNNER_TEMP:$jar:$RUNNER_TEMP/slf4j-api.jar" ShadedNativeSmoke baseline "$RUNNER_TEMP/exchange"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: A8-linux-x86_64
-          path: linux-dist/
-      - name: Publish Linux-only candidate release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="3.4.1-A8-linux-${GITHUB_SHA:0:7}"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A8 Linux x86-64 English-only" --notes "Original Linux native binaries, optimized Java code, American English only. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A8.md."
-          fi
-          gh release upload "$tag" linux-dist/* --clobber
-
   native-zen3:
     strategy:
       fail-fast: false
@@ -266,13 +220,17 @@ jobs:
         with:
           name: A8-linux-zen3-native
           path: zen3/
-      - name: Publish Zen3 candidate release
+      - name: Publish the single Zen 3 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="3.4.1-A8-zen3-${GITHUB_SHA:0:7}"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A8 Linux Zen 3 English-only" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 and American English only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
+          shopt -s nullglob
+          jars=(zen3/*.jar)
+          [[ "${#jars[@]}" -eq 1 && "${jars[0]##*/}" == "DistantHorizons-3.4.1-1.12.2-forge.jar" ]]
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" zen3/* --clobber
+          else
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A8 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC-optimized Zstd and SQLite. Linux x86-64 and American English only. Requires matching CPU. CI-tested experimental candidate; game performance not verified."
           fi
-          gh release upload "$tag" zen3/* --clobber

@@ -2,6 +2,12 @@
 
 Fresh restart for Minecraft 1.12.2 Forge/Cleanroom on AMD Ryzen 7 7735HS (Zen 3+) and Radeon 680M. No previous 3.4.0 patches or native rebuilds are inherited.
 
+## Downloads
+
+**Release policy:** each successful workflow publishes exactly one installable JAR, the Linux x86-64 Zen 3 optimized, US-English-only build. Original-native and clean baseline builds are internal CI controls only, never separately published to GitHub Releases. If the native integration or tests fail, publish no release. Keep the official filename `DistantHorizons-3.4.1-1.12.2-forge.jar`. Existing historical releases are not deleted.
+
+[Download from GitHub Releases](../../releases).
+
 ## Baseline first
 
 The owner supplied the CurseForge JAR `DistantHorizons-3.4.1-1.12.2-forge.jar`. It declares source commit `b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d` (main, User). SHA-256 and class/native fingerprints are recorded in [reference/owner-3.4.1.json](reference/owner-3.4.1.json).
@@ -43,3 +49,7 @@ Both installable Linux release variants retain only American English (`en_us.lan
 ## A8 — render lookups, compression scratch and scheduler overhead
 
 Consolidated 27 pinned Java classes. Binary search for descending terrain columns replaces repeated linear top-block/side-light scans; bounded Zstd scratch is reused with each pooled context; mesh boundary checks use exact signed shifts; worker timing uses primitive thread-local storage. Snow cache published only after construction. Added three regression tests (13 Java total) and retained A7 English-only packaging and A6 compiler profiles. [A8 notes](docs/CANDIDATE-A8.md).
+
+## A8 release workflow simplification
+
+The A8 build passed all CI jobs. The separate original-native fallback publishing job has been removed at the owner's request; the native-optimized variant is now the sole public release. The baseline and candidate fingerprints, packaging regressions, native ABI checks and cross-JAR JNI/SQLite tests remain mandatory. The A8 optimization code and compiler profiles are unchanged.
