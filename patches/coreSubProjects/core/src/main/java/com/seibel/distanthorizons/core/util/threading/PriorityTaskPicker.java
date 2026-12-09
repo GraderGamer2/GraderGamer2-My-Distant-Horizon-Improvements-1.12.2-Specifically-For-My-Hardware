@@ -187,22 +187,25 @@ public class PriorityTaskPicker
 	}
 	private Iterator<Executor> getExecutorIteratorSortedByShortestTotalRunTime()
 	{
-		Stream<Executor> stream = this.executors.stream();
-		// returns smaller numbers first
-		//stream = stream.sorted(Comparator.comparingLong((executor) -> executor.totalRuntimeNanos.get()));
-		stream = stream.sorted((Executor a, Executor b) ->
-		{
-			int priorityCompare = Integer.compare(b.priority, a.priority); // higher number first
-			if (priorityCompare != 0)
-			{
-				return priorityCompare;
+		ArrayList<Executor> sorted = new ArrayList<>(this.executors.size());
+		long[] times = new long[this.executors.size()];
+		for (Executor candidate : this.executors) {
+			if (candidate.taskQueue.isEmpty()) continue;
+			long time = candidate.totalRuntimeNanos.get();
+			int index = sorted.size();
+			while (index > 0) {
+				Executor before = sorted.get(index - 1);
+				if (before.priority > candidate.priority ||
+					(before.priority == candidate.priority && times[index - 1] <= time)) break;
+				times[index] = times[index - 1];
+				index--;
 			}
-			
-			return Long.compare(a.totalRuntimeNanos.get(), b.totalRuntimeNanos.get()); // lower number first
-		});
-		return stream.iterator();
+			sorted.add(index, candidate);
+			times[index] = time;
+		}
+		return sorted.iterator();
 	}
-	
+
 	/** Blocking, shuts down the thread pool immediately, stopping all tasks. */
 	public void shutdownNow()
 	{

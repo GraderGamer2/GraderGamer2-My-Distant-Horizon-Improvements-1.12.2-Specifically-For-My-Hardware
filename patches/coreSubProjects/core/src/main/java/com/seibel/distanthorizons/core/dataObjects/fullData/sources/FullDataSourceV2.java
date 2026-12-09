@@ -594,6 +594,7 @@ public class FullDataSourceV2
 		// merge the input's data points
 		// into this data source's
 		boolean dataChanged = false;
+		MergeScratch scratch = new MergeScratch();
 		for (int x = 0; x < WIDTH; x += 2)
 		{
 			for (int z = 0; z < WIDTH; z += 2)
@@ -615,7 +616,7 @@ public class FullDataSourceV2
 				
 				
 				// data points //
-				LongArrayList mergedInputDataArray = mergeInputTwoByTwoDataColumn(inputDataSource, x, z);
+				LongArrayList mergedInputDataArray = mergeInputTwoByTwoDataColumn(inputDataSource, x, z, scratch);
 				
 				// check if the data changed
 				if (this.dataPoints[recipientIndex] == null)
@@ -703,9 +704,20 @@ public class FullDataSourceV2
 		return minWorldGenStepValue;
 	}
 	/** Packed bottom Y and height are non-negative, so a bitset gives sorted unique boundaries. */
+	private static final class MergeScratch {
+		final LongArrayList[] columns = new LongArrayList[4];
+		final int[] indices = new int[4], ids = new int[4], blockLights = new int[4], skyLights = new int[4];
+		final BitSet boundaries = new BitSet();
+		final IntArrayList transitions = new IntArrayList();
+	}
 	private static IntArrayList collectYTransitions(LongArrayList[] columns)
 	{
-		BitSet boundaries = new BitSet();
+		return collectYTransitions(columns, new BitSet(), new IntArrayList());
+	}
+	private static IntArrayList collectYTransitions(LongArrayList[] columns, BitSet boundaries, IntArrayList result)
+	{
+		boundaries.clear();
+		result.clear();
 		for (LongArrayList column : columns) {
 			if (column == null) continue;
 			for (int i = 0, n = column.size(); i < n; i++) {
@@ -715,12 +727,12 @@ public class FullDataSourceV2
 				boundaries.set(bottom + FullDataPointUtil.getHeight(value));
 			}
 		}
-		IntArrayList result = new IntArrayList(boundaries.cardinality());
+		result.ensureCapacity(boundaries.cardinality());
 		for (int y = boundaries.nextSetBit(0); y >= 0; y = boundaries.nextSetBit(y + 1))
 			result.add(y);
 		return result;
 	}
-	private static LongArrayList mergeInputTwoByTwoDataColumn(FullDataSourceV2 inputDataSource, int x, int z)
+	private static LongArrayList mergeInputTwoByTwoDataColumn(FullDataSourceV2 inputDataSource, int x, int z, MergeScratch scratch)
 	{
 		LongArrayList newColumnList = new LongArrayList();
 		
@@ -729,7 +741,7 @@ public class FullDataSourceV2
 		// get the 4 input columns //
 		//=========================//
 		
-		LongArrayList[] inputColumns = new LongArrayList[4];
+		LongArrayList[] inputColumns = scratch.columns;
 		int colIndex = 0;
 		for (int inputX = x; inputX < x + 2; inputX++)
 		{
@@ -750,12 +762,12 @@ public class FullDataSourceV2
 		// find all y levels where changes happen //
 		//========================================//
 		
-		IntArrayList yTransitions = collectYTransitions(inputColumns);
+		IntArrayList yTransitions = collectYTransitions(inputColumns, scratch.boundaries, scratch.transitions);
 		if (yTransitions.isEmpty()) return newColumnList;
 
 		// create index trackers for each column, 
 		// starting with the top-most datapoint
-		int[] currentIndices = new int[4];
+		int[] currentIndices = scratch.indices;
 		for (int i = 0; i < 4; i++)
 		{
 			if (inputColumns[i] != null 
@@ -781,9 +793,9 @@ public class FullDataSourceV2
 		int currentMinY = yTransitions.getInt(0);
 		int accumulatedHeight = 0;
 		
-		int[] mergeIds = new int[4];
-		int[] mergeBlockLights = new int[4];
-		int[] mergeSkyLights = new int[4];
+		int[] mergeIds = scratch.ids;
+		int[] mergeBlockLights = scratch.blockLights;
+		int[] mergeSkyLights = scratch.skyLights;
 		
 		for (int yIndex = 0; yIndex < yTransitions.size() - 1; yIndex++)
 		{

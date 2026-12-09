@@ -23,3 +23,7 @@ A1 compiled successfully and the clean control matches all 1,007 DH-owned classe
 ## Candidate A3
 
 A2 passed compile, targeted regressions and fingerprints. A3 batches downsampling, pooled Zstd encoding/decoding, varints and render hot paths. [A3 notes](docs/CANDIDATE-A3.md). A separate native experiment builds an unrelocated Zen 3 Zstd JNI library; the Minecraft JAR still uses official native binaries.
+
+## A4 — Linux x86-64 releases
+
+A3 passed all five regression tests and the raw Zstd JNI smoke test. A4 batches render-priority snapshots, terrain scratch reuse, small generation queue scans, scheduler ordering and rolling average corrections. [GitHub Releases](../../releases) will contain Linux x86-64-only prereleases when the packaging and JNI tests pass, with the official drop-in filename. The Zen3 native candidate is separate from the original-native fallback. [A4 notes](docs/CANDIDATE-A4.md).

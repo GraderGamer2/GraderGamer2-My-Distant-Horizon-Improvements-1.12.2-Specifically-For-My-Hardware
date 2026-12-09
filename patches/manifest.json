@@ -15,5 +15,8 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java": "3cfe29912c004ce915c19a8a277901b65c86adeb",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java": "ccad5cc1710450b68df0d966d12977a82b7d8df3",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java": "dae70d1d1ae1345a49245c29e3d3890ca01013f2",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java": "9c68bbc686950bc841fd0885331f686008e62b1c"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java": "9c68bbc686950bc841fd0885331f686008e62b1c",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/QuadTree/LodQuadTree.java": "6e5b00ff67fc7292e6d8611a9cbc1f76a5f377f5",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java": "f7cde949b96fb7cd4a8b34beb5bc37a7f18d3e77",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/RollingAverage.java": "1e7d0154f69aa275b53bd7f929f9f269b472d047"
 }

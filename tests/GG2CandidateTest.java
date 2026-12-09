@@ -80,4 +80,29 @@ public class GG2CandidateTest {
      }
    }
  }
+
+ @Test public void rollingAverageCorrectDuringWarmupAndWrap() {
+   com.seibel.distanthorizons.core.util.objects.RollingAverage a=new com.seibel.distanthorizons.core.util.objects.RollingAverage(3);
+   Assert.assertTrue(Double.isNaN(a.getAverage()));
+   a.add(2); Assert.assertEquals(2,a.getAverage(),0);
+   a.add(4); Assert.assertEquals(3,a.getAverage(),0);
+   a.add(6); Assert.assertEquals(4,a.getAverage(),0);
+   a.add(8); Assert.assertEquals(6,a.getAverage(),0);
+   Assert.assertEquals(4L,a.getLifetimeCount());
+   a.clear(); Assert.assertEquals(0L,a.getLifetimeCount());
+ }
+ @Test public void transitionScratchCanBeReusedWithoutStaleBoundaries() throws Exception {
+   Class<?> c=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.class;
+   java.lang.reflect.Method m=c.getDeclaredMethod("collectYTransitions",it.unimi.dsi.fastutil.longs.LongArrayList[].class,java.util.BitSet.class,it.unimi.dsi.fastutil.ints.IntArrayList.class);
+   m.setAccessible(true);
+   java.util.BitSet bits=new java.util.BitSet();
+   it.unimi.dsi.fastutil.ints.IntArrayList result=new it.unimi.dsi.fastutil.ints.IntArrayList();
+   it.unimi.dsi.fastutil.longs.LongArrayList[] columns=new it.unimi.dsi.fastutil.longs.LongArrayList[4];
+   columns[0]=new it.unimi.dsi.fastutil.longs.LongArrayList();
+   columns[0].add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1,20,100,(byte)0,(byte)0));
+   Assert.assertEquals(java.util.Arrays.asList(100,120),m.invoke(null,columns,bits,result));
+   columns[0].clear();
+   columns[0].add(com.seibel.distanthorizons.core.util.FullDataPointUtil.encode(1,3,0,(byte)0,(byte)0));
+   Assert.assertEquals(java.util.Arrays.asList(0,3),m.invoke(null,columns,bits,result));
+ }
 }

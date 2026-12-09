@@ -294,14 +294,24 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		
 		
 		// find the closest task
-		TaskDistancePair closestTaskPair = this.waitingTaskByPos.reduceEntries(1024,
+		TaskDistancePair closestTaskPair;
+		if (this.waitingTaskByPos.size() < 1024) {
+			DataSourceRetrievalTask best = null;
+			int bestDistance = Integer.MAX_VALUE;
+			for (DataSourceRetrievalTask task : this.waitingTaskByPos.values()) {
+				int distance = generationDistance(task, targetPos);
+				if (best == null || distance <= bestDistance) {
+					best = task;
+					bestDistance = distance;
+				}
+			}
+			closestTaskPair = best == null ? null : new TaskDistancePair(best,bestDistance);
+		} else closestTaskPair = this.waitingTaskByPos.reduceEntries(1024,
 			// get the target distance for each task
 			(Map.Entry<Long, DataSourceRetrievalTask> entry) ->
 			{ 
 				DataSourceRetrievalTask task = entry.getValue();
-				int distance = Math.max(Math.abs(DhSectionPos.getCenterBlockPosX(task.pos) - targetPos.x),
-					Math.abs(DhSectionPos.getCenterBlockPosZ(task.pos) - targetPos.z));
-				distance /= DhSectionPos.getDetailLevel(task.pos); // generate low detail LODs first 
+				int distance = generationDistance(task,targetPos);
 				return new TaskDistancePair(entry.getValue(), distance);
 			},
 			// find the closest task
@@ -366,6 +376,10 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		// a task has been started or queued,
 		// queue another task
 		return true;
+	}
+	private static int generationDistance(DataSourceRetrievalTask task, DhBlockPos2D targetPos) {
+		return Math.max(Math.abs(DhSectionPos.getCenterBlockPosX(task.pos) - targetPos.x),
+			Math.abs(DhSectionPos.getCenterBlockPosZ(task.pos) - targetPos.z)) / DhSectionPos.getDetailLevel(task.pos);
 	}
 	private boolean canGenerateDetailLevel(byte taskDetailLevel)
 	{

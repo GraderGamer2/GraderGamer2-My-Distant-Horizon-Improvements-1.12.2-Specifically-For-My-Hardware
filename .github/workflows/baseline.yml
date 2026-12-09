@@ -103,14 +103,14 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/dh-build"
           bash gradlew --no-daemon clean build :core:test -PmcVer=1.12.2 -PinfoGitCommit=b2dd05e830b13a09b6d3b1a601ef93fd4f15be9d -PinfoGitBranch=main -PinfoBuildSource=User -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_25_X64
-      - name: Verify targeted A3 regression test results
+      - name: Verify targeted A4 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A3 regression tests not executed"
+          assert len(reports)==1, "A4 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=5 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=7 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -129,9 +129,57 @@ jobs:
           path: candidate/
           if-no-files-found: error
 
-  native-experiment:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  release-linux:
+    needs: baseline
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v4
+        with:
+          name: aggressive-candidate-3.4.1
+          path: standard/
+      - name: Strip non-Linux and non-x86-64 native payloads
+        run: |
+          python3 scripts/package-linux.py standard linux-dist
+          cp profiles/zen3-aggressive-jit.txt linux-dist/
+      - name: Smoke test Linux-only JAR
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 -o "$RUNNER_TEMP/slf4j-api.jar" https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
+          javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
+          mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"
+          jar=$(find "$PWD/linux-dist" -name '*.jar' -print -quit)
+          java -Xcheck:jni --enable-native-access=ALL-UNNAMED -Djava.library.path="$RUNNER_TEMP/empty-lib" -Djava.io.tmpdir="$RUNNER_TEMP/smoke-tmp" -cp "$RUNNER_TEMP:$jar:$RUNNER_TEMP/slf4j-api.jar" ShadedNativeSmoke baseline "$RUNNER_TEMP/exchange"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A4-linux-x86_64
+          path: linux-dist/
+      - name: Publish Linux-only candidate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="3.4.1-A4-linux-${GITHUB_SHA:0:7}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A4 Linux x86-64" --notes "Original Linux native binaries, optimized Java code. CI-tested candidate; in-game performance not verified. Install only one DH JAR. See docs/CANDIDATE-A4.md."
+          fi
+          gh release upload "$tag" linux-dist/* --clobber
+
+  native-zen3:
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [zstd, sqlite]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,20 +188,72 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
-      - name: Compile exact Zstd JNI source for Zen 3
-        run: bash scripts/build-native-experiment.sh native-dist
-      - name: Smoke test unrelocated JNI library on compatible runner
-        run: |
-          set -euo pipefail
-          if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo || ! grep -qw fma /proc/cpuinfo; then
-            echo "Runner lacks required Zen3 instruction subsets; execution skipped" | tee native-dist/smoke-status.txt
-            exit 0
-          fi
-          curl --fail --location --retry 4 -o "$RUNNER_TEMP/zstd-jni.jar" https://repo.maven.apache.org/maven2/com/github/luben/zstd-jni/1.6.0-1/zstd-jni-1.6.0-1.jar
-          javac -cp "$RUNNER_TEMP/zstd-jni.jar" -d "$RUNNER_TEMP" tests/NativeSmoke.java
-          java -Xcheck:jni -DZstdNativePath="$GITHUB_WORKSPACE/native-dist/libzstd-jni-1.6.0-1.so" -cp "$RUNNER_TEMP:$RUNNER_TEMP/zstd-jni.jar" NativeSmoke | tee native-dist/smoke-status.txt
+      - name: Build relocated native library with GCC
+        run: bash scripts/build-native-${{ matrix.library }}-zen3.sh native-dist
       - uses: actions/upload-artifact@v4
         with:
-          name: experimental-unrelocated-zstd-zen3-NOT-FOR-MINECRAFT
+          name: relocated-${{ matrix.library }}-zen3
           path: native-dist/
           if-no-files-found: error
+
+  integrate-zen3:
+    needs: [baseline, native-zen3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v4
+        with:
+          name: aggressive-candidate-3.4.1
+          path: standard/
+      - uses: actions/download-artifact@v4
+        with:
+          name: relocated-zstd-zen3
+          path: zstd/
+      - uses: actions/download-artifact@v4
+        with:
+          name: relocated-sqlite-zen3
+          path: sqlite/
+      - name: Assemble and verify native exports
+        run: |
+          set -euo pipefail
+          for flag in avx2 bmi1 bmi2 fma aes pclmulqdq movbe adx sha_ni vaes vpclmulqdq; do
+            grep -qw "$flag" /proc/cpuinfo || { echo "Runner lacks $flag; refusing native release"; exit 1; }
+          done
+          python3 scripts/package-linux.py standard zen3 zstd sqlite
+          cp zstd/provenance.txt zen3/zstd-provenance.txt
+          cp sqlite/provenance.txt zen3/sqlite-provenance.txt
+          cp profiles/zen3-aggressive-jit.txt zen3/
+      - name: Test shaded JNI and SQLite interop
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 -o "$RUNNER_TEMP/slf4j-api.jar" https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
+          javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
+          mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"
+          for mode in baseline native verify; do
+            jar=$(find "$PWD/standard" -name '*.jar' -print -quit)
+            if [[ "$mode" == native ]]; then jar=$(find "$PWD/zen3" -name '*.jar' -print -quit); fi
+            java -Xcheck:jni --enable-native-access=ALL-UNNAMED -Djava.library.path="$RUNNER_TEMP/empty-lib" -Djava.io.tmpdir="$RUNNER_TEMP/smoke-tmp" -cp "$RUNNER_TEMP:$jar:$RUNNER_TEMP/slf4j-api.jar" ShadedNativeSmoke "$mode" "$RUNNER_TEMP/exchange"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A4-linux-zen3-native
+          path: zen3/
+      - name: Publish Zen3 candidate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="3.4.1-A4-zen3-${GITHUB_SHA:0:7}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "3.4.1 A4 Linux Zen 3" --notes "Zen3 GCC-optimized Zstd and SQLite native libraries. Linux x86-64 only. Requires matching CPU. CI-tested experimental candidate; game performance not verified. Install only one DH JAR."
+          fi
+          gh release upload "$tag" zen3/* --clobber
