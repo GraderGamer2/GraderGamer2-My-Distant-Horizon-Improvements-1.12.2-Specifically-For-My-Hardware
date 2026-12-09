@@ -31,3 +31,7 @@ A3 passed all five regression tests and the raw Zstd JNI smoke test. A4 batches 
 ## A5 — packaging fix and throughput
 
 A4 Java compilation, seven tests and both relocated native builds passed; packaging failed because writing an original ZipInfo object mutates its header offset. A5 copies the metadata and adds a synthetic archive regression test. Adds bulk metadata serialization, primitive terrain DTO array loops, constant masks and bounded mesh sort scratch. [A5 notes](docs/CANDIDATE-A5.md). Release jobs are gated and still publish Linux-only candidates with the official filename.
+
+## A6 — fastutil compatibility and expanded compiler tuning
+
+A5 compiled but packedTerrainRoundTrip failed. A6 handles the fastutil 8.2.1 lazy default-empty backing array before size() in all four primitive ListUtil overloads and retains the original test. Both native libraries use shared expanded GCC profiles (33 compiler switches and 3 linker switches), with compiler probe, actual optimizer/target flag reports and ABI/runtime gates. Expanded optional Java 25 C2 profile is separately validated. [A6 notes](docs/CANDIDATE-A6.md).

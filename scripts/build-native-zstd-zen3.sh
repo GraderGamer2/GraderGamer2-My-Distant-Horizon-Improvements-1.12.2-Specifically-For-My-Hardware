@@ -2,6 +2,16 @@
 set -euo pipefail
 dest="$(realpath -m "${1:?output directory}")"
 mkdir -p "$dest"
+profile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../profiles" && pwd)"
+mapfile -t native_cflags < "$profile_dir/zen3-native-cflags.txt"
+mapfile -t native_ldflags < "$profile_dir/zen3-native-ldflags.txt"
+cc="${CC:-gcc}"
+"$cc" --version
+printf 'int main(void) { return 0; }\n' | "$cc" "${native_cflags[@]}" "${native_ldflags[@]}" -x c - -o "$dest/compiler-probe"
+rm "$dest/compiler-probe"
+"$cc" "${native_cflags[@]}" -Q --help=optimizers > "$dest/effective-optimizers.txt"
+"$cc" "${native_cflags[@]}" -Q --help=target > "$dest/effective-target.txt"
+cp "$profile_dir"/zen3-native-{cflags,ldflags}.txt "$dest/"
 src="$(mktemp -d)"
 trap 'rm -rf "$src"' EXIT
 git -C "$src" init
@@ -19,12 +29,12 @@ for p in [*Path("src/main/native").rglob("*"),Path("libzstd-jni.so.map")]:
 PY
 mapfile -d '' sources < <(find src/main/native -type f \( -name '*.c' -o -name '*.S' \) -print0 | sort -z)
 test "${#sources[@]}" -ge 30
-gcc -O3 -march=znver3 -mtune=znver3 -flto=auto -fPIC -shared -std=c99 -DZSTD_MULTITHREAD=1 -pthread \
+"$cc" "${native_cflags[@]}" "${native_ldflags[@]}" -fPIC -shared -std=c99 -DZSTD_MULTITHREAD=1 -pthread \
   -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Isrc/main/native -Isrc/main/native/common \
   -Isrc/main/native/compress -Isrc/main/native/decompress -Isrc/main/native/dictBuilder \
   -static-libgcc -Wl,--version-script=libzstd-jni.so.map -Wl,-Bsymbolic -Wl,-z,relro,-z,now \
   "${sources[@]}" -o "$dest/libzstd-jni_dh-1.6.0-1.so"
 nm -D --defined-only "$dest/libzstd-jni_dh-1.6.0-1.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dhcomgithubluben_zstd_' "$dest/exported-symbols.txt"
-{ git rev-parse HEAD; gcc --version; echo 'Flags: -O3 -march=znver3 -mtune=znver3 -flto=auto'; } > "$dest/provenance.txt"
+{ git rev-parse HEAD; "$cc" --version; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; } > "$dest/provenance.txt"
 (cd "$dest" && sha256sum *.so > SHA256SUMS)

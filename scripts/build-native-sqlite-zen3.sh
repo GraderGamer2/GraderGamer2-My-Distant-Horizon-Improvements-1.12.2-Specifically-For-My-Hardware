@@ -2,6 +2,16 @@
 set -euo pipefail
 dest="$(realpath -m "${1:?output directory}")"
 mkdir -p "$dest"
+profile_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../profiles" && pwd)"
+mapfile -t native_cflags < "$profile_dir/zen3-native-cflags.txt"
+mapfile -t native_ldflags < "$profile_dir/zen3-native-ldflags.txt"
+cc="${CC:-gcc}"
+"$cc" --version
+printf 'int main(void) { return 0; }\n' | "$cc" "${native_cflags[@]}" "${native_ldflags[@]}" -x c - -o "$dest/compiler-probe"
+rm "$dest/compiler-probe"
+"$cc" "${native_cflags[@]}" -Q --help=optimizers > "$dest/effective-optimizers.txt"
+"$cc" "${native_cflags[@]}" -Q --help=target > "$dest/effective-target.txt"
+cp "$profile_dir"/zen3-native-{cflags,ldflags}.txt "$dest/"
 src="$(mktemp -d)"
 trap 'rm -rf "$src"' EXIT
 git -C "$src" init
@@ -18,14 +28,21 @@ for p in [Path("src/main/java/org/sqlite/core/NativeDB.c"),Path("target/common-l
     b=p.read_bytes()
     p.write_bytes(b.replace(b"org/sqlite",b"dh_sqlite").replace(b"org_sqlite",b"dh_1sqlite"))
 PY
+export GG2_REAL_CC="$cc" GG2_PROFILE_DIR="$profile_dir"
 cat > "$src/gcc-zen3" <<'SH'
-#!/bin/sh
-exec gcc "$@" -O3 -march=znver3 -mtune=znver3 -flto=auto
+#!/usr/bin/env bash
+set -euo pipefail
+mapfile -t cflags < "$GG2_PROFILE_DIR/zen3-native-cflags.txt"
+mapfile -t ldflags < "$GG2_PROFILE_DIR/zen3-native-ldflags.txt"
+for arg in "$@"; do
+  if [[ "$arg" == -c ]]; then exec "$GG2_REAL_CC" "$@" "${cflags[@]}"; fi
+done
+exec "$GG2_REAL_CC" "$@" "${cflags[@]}" "${ldflags[@]}"
 SH
 chmod +x "$src/gcc-zen3"
 make -j2 native OS_NAME=Linux OS_ARCH=x86_64 CC="$src/gcc-zen3"
 cp src/main/resources/org/sqlite/native/Linux/x86_64/libsqlitejdbc.so "$dest/"
 nm -D --defined-only "$dest/libsqlitejdbc.so" > "$dest/exported-symbols.txt"
 grep -q 'Java_dh_1sqlite_core_NativeDB_' "$dest/exported-symbols.txt"
-{ git rev-parse HEAD; gcc --version; cat VERSION; echo 'Flags: -O3 -march=znver3 -mtune=znver3 -flto=auto'; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"
+{ git rev-parse HEAD; "$cc" --version; cat VERSION; cat "$profile_dir"/zen3-native-{cflags,ldflags}.txt; find target -name '*-src.zip' -exec sha256sum {} \;; } > "$dest/provenance.txt"
 (cd "$dest" && sha256sum *.so > SHA256SUMS)

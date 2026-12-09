@@ -134,4 +134,21 @@ public class GG2CandidateTest {
      for(int x=1;x<w-1;x++)for(int z=1;z<w-1;z++){int i=com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2.relativePosToIndex(x,z);Assert.assertEquals(input[i],output[i]);}
    }
  }
+
+ @Test public void fastutil821EmptyBackingArrayResize() {
+   it.unimi.dsi.fastutil.longs.LongArrayList longs=new it.unimi.dsi.fastutil.longs.LongArrayList();
+   it.unimi.dsi.fastutil.shorts.ShortArrayList shorts=new it.unimi.dsi.fastutil.shorts.ShortArrayList();
+   it.unimi.dsi.fastutil.bytes.ByteArrayList bytes=new it.unimi.dsi.fastutil.bytes.ByteArrayList();
+   it.unimi.dsi.fastutil.chars.CharArrayList chars=new it.unimi.dsi.fastutil.chars.CharArrayList();
+   for(int count:new int[]{0,1,9,100,0,2,1000}){
+     com.seibel.distanthorizons.core.util.ListUtil.clearAndSetSize(longs,count);
+     com.seibel.distanthorizons.core.util.ListUtil.clearAndSetSize(shorts,count);
+     com.seibel.distanthorizons.core.util.ListUtil.clearAndSetSize(bytes,count);
+     com.seibel.distanthorizons.core.util.ListUtil.clearAndSetSize(chars,count);
+     Assert.assertEquals(count,longs.size());Assert.assertEquals(count,shorts.size());
+     Assert.assertEquals(count,bytes.size());Assert.assertEquals(count,chars.size());
+     for(int i=0;i<count;i++){Assert.assertEquals(0L,longs.getLong(i));Assert.assertEquals(0,shorts.getShort(i));Assert.assertEquals(0,bytes.getByte(i));Assert.assertEquals(0,chars.getChar(i));}
+     if(count>0){longs.set(0,7L);shorts.set(0,(short)7);bytes.set(0,(byte)7);chars.set(0,(char)7);}
+   }
+ }
 }
