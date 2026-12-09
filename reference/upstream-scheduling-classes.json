@@ -1,0 +1,12 @@
+[
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/api/internal/chunkUpdating/ChunkPosQueue.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/api/internal/chunkUpdating/ChunkUpdateQueueManager.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/PriorityTaskPicker.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/queues/WorldGenerationQueue.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/QuadTree/LodQuadTree.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/RenderThreadTaskHandler.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/RollingAverage.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/RateLimitedThreadPoolExecutor.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/ThreadPoolUtil.java",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhWorldGenerator.java"
+]

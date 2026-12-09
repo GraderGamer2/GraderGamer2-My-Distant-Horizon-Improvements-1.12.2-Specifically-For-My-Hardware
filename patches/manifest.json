@@ -1,13 +1,8 @@
 {
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/api/internal/chunkUpdating/ChunkPosQueue.java": "b4ef811ad6d5f46f1b586389a1a0d26114f4db3a",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/api/internal/chunkUpdating/ChunkUpdateQueueManager.java": "bd350d7ce21b3a9bd78763430a1c0719537c92ba",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/PriorityTaskPicker.java": "e02bb2b921c5851ca622cf363169e52baf060e3b",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/queues/WorldGenerationQueue.java": "b940273e978fb41c7ada6a5f48eaf0ee072450fe",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhChunkPos.java": "c648eb5f376d65186e47050a2762f00f7a91b069",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/generation/DhLightingEngine.java": "2321c0e4932d280807afb532bf2a61305f8088c6",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/LodQuadBuilder.java": "500a27db2df72db71748efa87c96410cd8b33bbd",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java": "fd04f635c4070cd4037158d2309b15c5327e51c6",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/RenderThreadTaskHandler.java": "7dd445713ba843cc01341868f3a72ae9482f6aea",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/jar/updater/SelfUpdater.java": "d741610226e6dd204c5d9cbcbae7fce7fe7b3e06",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos.java": "c0a198e09ea24ce35062e58e3b0809a2f892e030",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java": "b39c3d774a3cf4616a216a1e696ce4b67c568cd1",
@@ -16,14 +11,11 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java": "ccad5cc1710450b68df0d966d12977a82b7d8df3",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D.java": "dae70d1d1ae1345a49245c29e3d3890ca01013f2",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/ColumnRenderBufferBuilder.java": "9c68bbc686950bc841fd0885331f686008e62b1c",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/render/QuadTree/LodQuadTree.java": "6e5b00ff67fc7292e6d8611a9cbc1f76a5f377f5",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/pos/DhSectionPos.java": "f7cde949b96fb7cd4a8b34beb5bc37a7f18d3e77",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/RollingAverage.java": "1e7d0154f69aa275b53bd7f929f9f269b472d047",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java": "88aa72a3e6644bcf2de722d2df00e2d0245e5c7c",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/FullDataPointUtil.java": "2381729e0b96e85f0a8977fc8b51e3b5da78d50c",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/FullDataPointIdMap.java": "56b7fab5fb9f8f89c0651157b9ce19d5b1995c3f",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/ListUtil.java": "a5839f9d36eaf14ce26da9d659865837cd71ef83",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/transformers/FullDataToRenderDataTransformer.java": "c66b92efc17af031f2b8aa6b1571af19b0d83841",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/threading/RateLimitedThreadPoolExecutor.java": "aa8203c3d6a9213ba2f764f5fecb20bf644029d7",
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/render/bufferBuilding/BufferQuad.java": "8b44e10afdfb0f3df4cf591964fafc3259b8cbde"
 }

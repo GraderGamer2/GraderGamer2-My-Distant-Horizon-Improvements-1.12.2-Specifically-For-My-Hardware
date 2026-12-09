@@ -53,3 +53,7 @@ Consolidated 27 pinned Java classes. Binary search for descending terrain column
 ## A8 release workflow simplification
 
 The A8 build passed all CI jobs. The separate original-native fallback publishing job has been removed at the owner's request; the native-optimized variant is now the sole public release. The baseline and candidate fingerprints, packaging regressions, native ABI checks and cross-JAR JNI/SQLite tests remain mandatory. The A8 optimization code and compiler profiles are unchanged.
+
+## A9 — restore upstream scheduling and retain safe-path optimizations
+
+A8's cold-world logs raised a potential generation regression despite queue microbenchmarks. A9 removes eight scheduling/timing overlays, protects ten upstream classes with source and compiled bytecode gates, retains 19 Java patches, the native Zen 3 profiles and the single English-only Linux release. [A9 regression response and A/B protocol](docs/CANDIDATE-A9.md). In-game performance is not yet validated.
