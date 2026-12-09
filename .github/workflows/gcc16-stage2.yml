@@ -1,0 +1,76 @@
+name: Experimental GCC 16.2.0 self-hosted stage 2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gcc16-stage2.yml', 'toolchain-experiments/gcc16-stage2.sh']
+permissions:
+  contents: read
+concurrency:
+  group: gcc16-stage2-experiment
+  cancel-in-progress: false
+jobs:
+  stage2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install compiler prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev libisl-dev zlib1g-dev flex bison texinfo xz-utils zstd
+          bash -n toolchain-experiments/gcc16-stage2.sh
+      - uses: actions/cache/restore@v4
+        id: stage2-cache
+        with:
+          path: ~/gg2-gcc-16.2.0-self-stage2
+          key: gcc16-experimental-stage2-ubuntu2404-${{ hashFiles('toolchain-experiments/gcc16-stage2.sh', 'scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
+      - uses: actions/cache/restore@v4
+        id: bridge-cache
+        if: steps.stage2-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/gg2-gcc-16.2.0-cxx-bridge
+          key: gcc16-experimental-cxx-bridge-ubuntu2404-${{ hashFiles('toolchain-experiments/gcc16-stage2.sh', 'scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
+      - uses: actions/cache/restore@v4
+        id: seed-cache
+        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/gg2-gcc-16.2.0
+          key: gcc-16.2.0-single-stage-ubuntu2404-${{ hashFiles('scripts/install-gcc16.sh', 'profiles/gcc16-release-host-cflags.txt') }}
+      - name: Require existing release seed cache
+        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
+        run: |
+          test '${{ steps.seed-cache.outputs.cache-hit }}' = true || { echo 'Validated production seed cache unavailable; refusing to rebuild it in the experiment'; exit 1; }
+      - name: Build C and C++ bridge using cached GCC C and system G++
+        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
+        run: bash toolchain-experiments/gcc16-stage2.sh bridge "$HOME/gg2-gcc-16.2.0-cxx-bridge"
+      - name: Verify C++ bridge before stage 2
+        if: steps.stage2-cache.outputs.cache-hit != 'true'
+        run: bash toolchain-experiments/gcc16-stage2.sh verify-bridge "$HOME/gg2-gcc-16.2.0-cxx-bridge"
+      - name: Save validated bridge immediately
+        if: steps.stage2-cache.outputs.cache-hit != 'true' && steps.bridge-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/gg2-gcc-16.2.0-cxx-bridge
+          key: ${{ steps.bridge-cache.outputs.cache-primary-key }}
+      - name: Self-host stage 2 using GCC and G++ 16.2.0
+        if: steps.stage2-cache.outputs.cache-hit != 'true'
+        run: bash toolchain-experiments/gcc16-stage2.sh stage2 "$HOME/gg2-gcc-16.2.0-self-stage2"
+      - name: Verify self-hosted stage 2
+        run: bash toolchain-experiments/gcc16-stage2.sh verify-stage2 "$HOME/gg2-gcc-16.2.0-self-stage2"
+      - name: Save validated stage 2 immediately
+        if: steps.stage2-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/gg2-gcc-16.2.0-self-stage2
+          key: ${{ steps.stage2-cache.outputs.cache-primary-key }}
+      - name: Archive experimental compiler
+        run: tar -I 'zstd -3 -T0' -cf gcc16-self-stage2.tar.zst -C "$HOME" gg2-gcc-16.2.0-self-stage2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gcc16-experimental-self-stage2
+          path: gcc16-self-stage2.tar.zst
+          compression-level: 0
+          if-no-files-found: error
