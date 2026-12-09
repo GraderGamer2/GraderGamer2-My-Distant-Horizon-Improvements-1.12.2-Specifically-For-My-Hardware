@@ -24,8 +24,8 @@ for path in sorted(src.rglob("DistantHorizons*.jar")):
             if ({"mcmod.info", "build_info.json"} <= names
                 and set(ref["native_sha256"]) <= names
                 and len(classes) >= 1000
-                and all(z.read(n)[6:8] == b"\\x00\\x34" for n in classes)
-                and any("jvmdowngrader" in n.lower() for n in names)):
+                and all(int.from_bytes(z.read(n)[6:8], 'big') == 52 for n in classes)
+                and any('jvmdg' in n.lower() or 'jvmdowngrader' in n.lower() for n in names)):
                 candidates.append(path)
             else:
                 print("Not final:", path)
