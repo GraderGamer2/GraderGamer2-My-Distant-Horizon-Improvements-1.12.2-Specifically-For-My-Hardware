@@ -31,5 +31,7 @@
   "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/file/fullDatafile/GeneratedFullDataSourceProvider.java": "ac17ea05caf46f91c7c2051d4cce79544cbccd96",
   "common/src/main/java/com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator.java": "39b4d31792442f035bc89e257bfb092ced790c79",
   "common/src/main/java/com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper.java": "d08e54cda65d2b4aa895d2c715f06147d379ebd8",
-  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java": "26587345dfdf93ee43054bbe3b924374336d497e"
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java": "26587345dfdf93ee43054bbe3b924374336d497e",
+  "common/src/main/java/com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper.java": "73fc87041c90db5a5293527a550fa6ca6c3f5139",
+  "coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java": "92ae9e8175eea25945615635402e91ee2ab1d435"
 }

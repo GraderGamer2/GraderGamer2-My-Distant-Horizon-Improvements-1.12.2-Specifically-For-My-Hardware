@@ -108,19 +108,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: A18-test-diagnostics
+          name: A19-test-diagnostics
           path: |
             ${{ runner.temp }}/dh-build/coreSubProjects/core/build/test-results/test/
             jit-effective-flags.txt
           if-no-files-found: warn
-      - name: Verify targeted A18 regression test results
+      - name: Verify targeted A19 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A18 regression tests not executed"
+          assert len(reports)==1, "A19 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=39 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=41 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -293,7 +293,7 @@ jobs:
             cp "zstd/gcc-stage3-$report" zen3/
           done
           cmp reference/gcc16-stage3-comparison.tsv zen3/gcc-stage3-comparison.tsv
-          printf '%s\n' 'Upstream owner-fingerprint SQLite native retained; A18 controlled performance candidate.' > zen3/sqlite-provenance.txt
+          printf '%s\n' 'Upstream owner-fingerprint SQLite native retained; A19 controlled performance candidate.' > zen3/sqlite-provenance.txt
           cp profiles/zen3-aggressive-jit.txt zen3/
           cp standard/upstream-scheduling-verification.json zen3/
       - name: Test shaded JNI and SQLite interop
@@ -309,19 +309,19 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A18-linux-zen3-native
+          name: A19-linux-zen3-native
           path: zen3/
       - name: Publish the single Zen 3 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A18-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A19-zen3-${GITHUB_SHA:0:7}"
           shopt -s nullglob
           jars=(zen3/*.jar)
           [[ "${#jars[@]}" -eq 1 && "${jars[0]##*/}" == "DistantHorizons-3.4.1-1.12.2-forge.jar" ]]
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" zen3/* --clobber
           else
-            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A18 Linux Zen 3 English-only" --notes "A18 loading-latency candidate: retain A17 core changes, exact owner-fingerprint SQLite native, optimized Zstd with cached verified GCC 16.2.0 stage 3, linear tick-health predicate, legacy chunk acquisition ownership and reduced completion handoff. Protected scheduler bytecode and unaffected common classes verified. Linux x86-64, English-only, Java 8 class files. Target gameplay improvement not yet measured."
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A19 Linux Zen 3 English-only" --notes "A19: retain A18 native selection and earlier improvements; queue legacy unload drain behind releases, compact height maps, remove unused height-map reads, snapshot exact JDBC BLOBs and use typed chunk-hash binds. Protected scheduler and unaffected common classes verified. Target gameplay improvement not yet measured."
           fi

@@ -21,3 +21,7 @@ Use separate copies of one world with the same seed, spawn, route, settings, JVM
 ## A18 loading-latency exception
 
 A18 retains all ten protected core scheduler fingerprints and original tick budget, generation order, and quality settings. Only the two declared common wrapper class families may differ from the clean common bytecode. The measured Xeon SQLite regression justifies a provisional official-native A/B candidate; it is not a target-Ryzen result. Preserve A17 as control, keep Zstd flags unchanged, and do not replace the protected scheduling policy until same-world evidence exists.
+
+## A19 import-latency changes
+
+A19 retains the protected core scheduler and native policy from A18. Add only ChunkWrapper to the common-class allowlist. The height-map scan uses the same modded state path, thresholds and order. The legacy drain remains FIFO-essential, capped and joined; submit it immediately after all release submissions. No cross-event retention, changed generation budget, SQL schema or durability changes. Keep A18 as immediate rollback.

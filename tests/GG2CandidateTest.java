@@ -1324,4 +1324,91 @@ public class GG2CandidateTest {
         }
         Assert.assertTrue(com.seibel.distanthorizons.core.util.LodUtil.areServerTicksHealthy(new long[0]));
     }
+
+    @Test
+    public void compactHeightMapsMatchLegacyScan() {
+        TestBlockStateWrapper[] types = {
+            new TestBlockStateWrapper("air") {
+                @Override public boolean isAir() { return true; }
+                @Override public boolean isSolid() { return false; }
+                @Override public int getOpacity() { return 0; }
+            },
+            new TestBlockStateWrapper("solid"),
+            new TestBlockStateWrapper("transparent-solid") {
+                @Override public int getOpacity() { return 0; }
+            },
+            new TestBlockStateWrapper("opaque-nonsolid") {
+                @Override public boolean isSolid() { return false; }
+            },
+            new TestBlockStateWrapper("transparent-nonsolid") {
+                @Override public boolean isSolid() { return false; }
+                @Override public int getOpacity() { return 0; }
+            }
+        };
+        Random random = new Random(1901);
+        int min = -64, max = 127;
+        for (int trial = 0; trial < 6; trial++) {
+            int[][][] grid = new int[16][16][max-min+1];
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                int cutoff = random.nextInt(max-min+1);
+                for (int i = 0; i < cutoff; i++)
+                    grid[x][z][i] = random.nextInt(types.length);
+                if ((x+z)%7 == 0) Arrays.fill(grid[x][z], 0);
+            }
+            int[] calls = {0};
+            com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper chunk =
+                (com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper)
+                    java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper.class},
+                        (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "getMinNonEmptyHeight": return min;
+                                case "getMaxNonEmptyHeight": return max;
+                                case "getBlockState":
+                                    calls[0]++;
+                                    return types[grid[(Integer)args[0]][(Integer)args[2]][(Integer)args[1]-min]];
+                                default: throw new AssertionError(method.getName());
+                            }
+                        });
+            int[] solid = new int[256], light = new int[256], nonAir = new int[256];
+            com.seibel.distanthorizons.core.util.LodUtil.fillChunkHeightMaps(chunk,solid,light,nonAir);
+            int oldCalls = 0;
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                int sy = min, ly = min, ny = min, y = max;
+                TestBlockStateWrapper block = types[grid[x][z][y-min]];
+                oldCalls++;
+                while (y > min && (sy == min || ly == min)) {
+                    if (ny == min && !block.isAir()) ny = y;
+                    if (sy == min && block.isSolid()) sy = y;
+                    if (ly == min && block.getOpacity() != 0) ly = y;
+                    block = types[grid[x][z][--y-min]];
+                    oldCalls++;
+                }
+                Assert.assertEquals(sy, solid[x*16+z]);
+                Assert.assertEquals(ly, light[x*16+z]);
+                Assert.assertEquals(ny, nonAir[x*16+z]);
+            }
+            Assert.assertEquals(oldCalls - 256, calls[0]);
+        }
+    }
+
+    @Test
+    public void writeBlobSnapshotPreservesLogicalLengthAndOwnership() throws Exception {
+        Method snapshot = FullDataSourceV2Repo.class.getDeclaredMethod("snapshotBlob", ByteArrayList.class);
+        snapshot.setAccessible(true);
+        for (int size : new int[] {0, 1, 127, 8192, 65536}) {
+            ByteArrayList bytes = new ByteArrayList(size+32);
+            byte[] expected = new byte[size];
+            new Random(size+19).nextBytes(expected);
+            bytes.addElements(0, expected);
+            Arrays.fill(bytes.elements(), size, bytes.elements().length, (byte) 99);
+            byte[] actual = (byte[]) snapshot.invoke(null,bytes);
+            Assert.assertArrayEquals(expected,actual);
+            if (size > 0) {
+                bytes.set(0, (byte)(bytes.getByte(0)^1));
+                Assert.assertArrayEquals(expected,actual);
+            }
+        }
+    }
 }

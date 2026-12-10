@@ -440,10 +440,9 @@ index ccad5cc1710450b68df0d966d12977a82b7d8df3..b7e50bef52d81f56174566775edd38ce
  		do
  		{
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
-index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d49077015 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
-@@ -33,6 +33,7 @@ import com.seibel.distanthorizons.core.util.BoolUtil;
+@@ -33,6 +33,7 @@
  import com.seibel.distanthorizons.core.util.ListUtil;
  import com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream;
  import it.unimi.dsi.fastutil.bytes.ByteArrayList;
@@ -451,7 +450,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  import it.unimi.dsi.fastutil.longs.LongArrayList;
  import org.jetbrains.annotations.Nullable;
  
-@@ -94,125 +95,71 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -94,125 +95,71 @@
  	
  	public FullDataSourceV2DTO convertResultSetToDto(ResultSet resultSet, boolean includeAdjacent) throws ClassCastException, IOException, SQLException
  	{
@@ -594,13 +593,13 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
 +			dto.applyToChildren = resultSet.getInt("ApplyToChildren") == 1;
 +			dto.regenerate = resultSet.getInt("Regenerate") == 1;
 +			return dto;
-+		}
+ 		}
+-		return dto;
 +		catch (SQLException | RuntimeException | Error e)
 +		{
 +			dto.close();
 +			throw e;
- 		}
--		return dto;
++		}
  	}
 -	
 +
@@ -624,7 +623,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  			"INSERT INTO " + this.getTableName() + " (\n" +
  			"   DetailLevel, PosX, PosZ, \n" +
  			"   MinY, DataChecksum, \n" +
-@@ -246,8 +193,11 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -246,8 +193,11 @@
  			(dto.regenerate != null ? "   ,Regenerate = excluded.Regenerate \n" : "") +
  			
  			"   ,LastModifiedUnixDateTime = excluded.LastModifiedUnixDateTime \n"
@@ -638,7 +637,31 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  		
  		
  		PreparedStatement statement = this.createPreparedStatement(upsertSqlTemplate);
-@@ -492,10 +442,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -268,15 +218,15 @@
+ 		
+ 		statement.setInt(i++, dto.dataChecksum);
+ 		
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedDataByteArray.elements()), dto.compressedDataByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedColumnGenStepByteArray.elements()), dto.compressedColumnGenStepByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedWorldCompressionModeByteArray.elements()), dto.compressedWorldCompressionModeByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedMappingByteArray.elements()), dto.compressedMappingByteArray.size());
++		statement.setBytes(i++, snapshotBlob(dto.compressedDataByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedColumnGenStepByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedWorldCompressionModeByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedMappingByteArray));
+ 		// adjacent full data
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedNorthAdjDataByteArray.elements()), dto.compressedNorthAdjDataByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedSouthAdjDataByteArray.elements()), dto.compressedSouthAdjDataByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedEastAdjDataByteArray.elements()), dto.compressedEastAdjDataByteArray.size());
+-		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedWestAdjDataByteArray.elements()), dto.compressedWestAdjDataByteArray.size());
++		statement.setBytes(i++, snapshotBlob(dto.compressedNorthAdjDataByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedSouthAdjDataByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedEastAdjDataByteArray));
++		statement.setBytes(i++, snapshotBlob(dto.compressedWestAdjDataByteArray));
+ 		
+ 		statement.setByte(i++, dto.dataFormatVersion);
+ 		statement.setByte(i++, dto.compressionModeValue);
+@@ -492,10 +442,10 @@
  			{
  				while (result != null && result.next())
  				{
@@ -652,7 +675,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -551,10 +501,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -551,10 +501,10 @@
  			{
  				while (result != null && result.next())
  				{
@@ -666,19 +689,19 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -574,72 +524,72 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -574,72 +524,72 @@
  			"select ColumnGenerationStep, CompressionMode, DataFormatVersion " +
  			"from "+this.getTableName()+" " +
  			"WHERE DetailLevel = ? AND PosX = ? AND PosZ = ?";
 -	/** @return null if nothing exists for this position */
  	public void getColumnGenerationStepForPos(long pos, ByteArrayList outputByteArray)
-+	{
+ 	{
 +		this.readColumnGenerationSteps(pos, outputByteArray);
 +	}
 +
 +	/** Returns false when no row is present or the repository is closed. */
 +	public boolean readColumnGenerationSteps(long pos, ByteArrayList outputByteArray)
- 	{
++	{
  		try (PreparedStatement statement = this.createPreparedStatement(this.getColumnGenerationStepSql))
  		{
  			if (statement == null)
@@ -731,7 +754,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  					{
 -						putAllBytes(compressedIn, outputByteArray);
 +						copyBlob(blob, outputByteArray);
-+					}
+ 					}
 +					else
 +					{
 +						byte[] compressed = blob == null ? ByteArrays.EMPTY_ARRAY : blob;
@@ -740,7 +763,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
 +						{
 +							putAllBytes(stream, outputByteArray);
 +						}
- 					}
++					}
  					FullDataSourceV2DTO.convertOldGenerationSteps(outputByteArray, dataFormatVersion);
  				}
  				catch (IOException e)
@@ -770,7 +793,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  	/** 
  	 * Uses the same math as {@link DataSourceRetrievalTask#DataSourceRetrievalTask(long, byte)} 
  	 * to determine chunk counts.
-@@ -825,10 +775,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -825,10 +775,10 @@
  			{
  				while (result != null && result.next())
  				{
@@ -784,12 +807,18 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -916,6 +866,18 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -916,6 +866,24 @@
  	//================//
  	//region
  	
 +	// SQLite JDBC getBinaryStream() already calls getBytes() and wraps it.
 +	// Copy the materialized BLOB straight into the DTO's owned pooled list.
++	/** Match the pinned driver's exact-length stream copy without a stream wrapper. */
++	private static byte[] snapshotBlob(ByteArrayList bytes)
++	{
++		return java.util.Arrays.copyOf(bytes.elements(), bytes.size());
++	}
++
 +	private static ByteArrayList copyBlob(@Nullable byte[] bytes, @Nullable ByteArrayList existing)
 +	{
 +		ByteArrayList target = existing == null ? new ByteArrayList(bytes == null ? 0 : bytes.length) : existing;
@@ -803,7 +832,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d
  	private static ByteArrayList putAllBytes(@Nullable InputStream inputStream, @Nullable ByteArrayList existingArrayList) throws IOException
  	{
  		if (existingArrayList == null)
-@@ -932,11 +894,20 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -932,11 +900,20 @@
  		{
  			if (inputStream != null)
  			{
@@ -1180,3 +1209,50 @@ index 2d00929f3dad9486a9769a545872bb6de5af4ee7..7d930ea05fa8c1cf4e1a007f8f1c80a6
  	}
  	
  }
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
+@@ -113,13 +113,13 @@
+ 		
+ 		
+ 		int i = 1;
+-		statement.setObject(i++, dto.pos.getX());
+-		statement.setObject(i++, dto.pos.getZ());
++		statement.setInt(i++, dto.pos.getX());
++		statement.setInt(i++, dto.pos.getZ());
+ 		
+-		statement.setObject(i++, dto.chunkHash);
++		statement.setInt(i++, dto.chunkHash);
+ 		
+-		statement.setObject(i++, System.currentTimeMillis()); // last modified unix time
+-		statement.setObject(i++, System.currentTimeMillis()); // created unix time
++		statement.setLong(i++, System.currentTimeMillis()); // last modified unix time
++		statement.setLong(i++, System.currentTimeMillis()); // created unix time
+ 		
+ 		return statement;
+ 	}
+@@ -127,6 +127,7 @@
+ 	/** Upserts all hashes as one batch in a single transaction, much faster than {@link #save} per chunk. */
+ 	public void saveAll(Map<DhChunkPos, Integer> chunkHashByPos)
+ 	{
++		if (chunkHashByPos.isEmpty()) return;
+ 		try (PreparedStatement statement = this.createPreparedStatement(this.upsertSqlTemplate))
+ 		{
+ 			if (statement == null)
+@@ -139,11 +140,11 @@
+ 			for (Map.Entry<DhChunkPos, Integer> entry : chunkHashByPos.entrySet())
+ 			{
+ 				int i = 1;
+-				statement.setObject(i++, entry.getKey().getX());
+-				statement.setObject(i++, entry.getKey().getZ());
+-				statement.setObject(i++, entry.getValue());
+-				statement.setObject(i++, unixTime); // last modified unix time
+-				statement.setObject(i++, unixTime); // created unix time
++				statement.setInt(i++, entry.getKey().getX());
++				statement.setInt(i++, entry.getKey().getZ());
++				statement.setInt(i++, entry.getValue());
++				statement.setLong(i++, unixTime); // last modified unix time
++				statement.setLong(i++, unixTime); // created unix time
+ 				statement.addBatch();
+ 			}
+ 			
