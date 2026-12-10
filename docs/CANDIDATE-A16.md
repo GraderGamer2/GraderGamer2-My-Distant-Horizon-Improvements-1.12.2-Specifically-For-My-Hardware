@@ -23,6 +23,22 @@ Base is the [A15 release](../../releases/tag/3.4.1-A15-zen3-fd6de11). The owner-
 
 ## Verification
 
-Local Java 25 compilation targeted Java 8 bytecode. The 33 fork regressions and one upstream SQLite repository test passed. Four packaging tests covered retaining entry bytes, language filtering, directories and rejection of an unknown native library. The full Forge workflow checks owner fingerprints, protected bytecode, packaged native exports and cross-JAR Zstd and SQLite data.
+Local Java 25 compilation targeted Java 8 bytecode. All 96 active upstream and fork JUnit tests passed, including the 33 fork regressions. Four packaging tests covered retaining entry bytes, language filtering, directories and rejection of an unknown native library. The full Forge workflow checks owner fingerprints, protected bytecode, packaged native exports and cross-JAR Zstd and SQLite data.
 
 Headless tests and microbenchmarks run on the build host. Gameplay throughput, frame times and thermals on the target machine await the [same-world test](PERFORMANCE.md).
+
+## Published build and headless benchmark
+
+[Actions run #24](../../actions/runs/48434684538) passed all six jobs, including the clean fingerprints, protected scheduler bytecode, native export checks and Zstd/SQLite interop. The [A16 release](../../releases/tag/3.4.1-A16-zen3-aac89a7) contains one installable JAR. It is 25,831,935 bytes, down 53,349 bytes from A15 and 46.0% from the official JAR. All three packaged native libraries have the same bytes as A15.
+
+All three exact JARs ran in five fresh JVMs each, with the order rotated. The host used an Intel Xeon Platinum 8573C, Temurin 25.0.5.1, one pinned CPU, and a fixed 1 GiB heap. The table gives median milliseconds per operation with the range of the five runs in parentheses.
+
+| Workload | Official 3.4.1 | A15 | A16 |
+| --- | ---: | ---: | ---: |
+| Parent LOD merge | 16.222 (14.418–21.177) | 6.728 (6.566–8.137) | 5.534 (4.877–6.943) |
+| Zstd block round trip | 1.040 (0.976–1.100) | 1.000 (0.958–1.149) | 1.001 (0.987–1.177) |
+| In-memory SQLite BLOB upsert and read | 0.089 (0.078–0.098) | 0.291 (0.253–0.532) | 0.315 (0.248–0.340) |
+
+The terrain fixture merged a seeded 64 × 64 child section with 16 vertical segments per column into its parent. Each JVM ran 160 warmup and 220 measured merges. Terrain checksums matched across the builds. Zstd and SQLite used deterministic 12,288 through 196,608-byte payloads, 3,000 warmup operations, and 6,000 measured operations per JVM. The SQLite workload reused prepared statements against a RAM database.
+
+In a separate three-pair SQLite check, substituting only the official SQLite native library into a private A16 control reduced median time from 0.267 to 0.155 ms. This isolates a difference associated with the rebuilt native library on the Xeon host. Frame times, generated chunk throughput, visible LOD fill, and thermals on Ryzen 7 7735HS remain gameplay measurements.
