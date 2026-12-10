@@ -1,3 +1,5 @@
+**Recommended gameplay build: [A18](https://github.com/GraderGamer2/GraderGamer2-My-Distant-Horizon-Improvements-1.12.2-Specifically-For-My-Hardware/releases/tag/3.4.1-A18-zen3-4437cc5). A19 is not recommended following the owner's slower-loading report; see [regression notes](docs/CANDIDATE-A19.md#owner-test--2026-12-10).**
+
 # Distant Horizons 3.4.1 for Ryzen 7 7735HS
 
 A Minecraft 1.12.2 Forge/Cleanroom fork for Debian 13 on Ryzen 7 7735HS and Radeon 680M. The mod uses Java 8 class files and is developed for the owner's Java 25 runtime.

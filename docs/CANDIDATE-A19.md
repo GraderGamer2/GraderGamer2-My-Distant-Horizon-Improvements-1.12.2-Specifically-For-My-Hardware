@@ -1,5 +1,7 @@
 # A19 — reduce terrain import and database write overhead
 
+**Owner-reported regression, 2026-12-10: not recommended. Use A18 as the development baseline.**
+
 Base: A18 `4437cc596f4e7eac3f9fe4500cabfa12e96790d7`, [successful workflow](../../actions/runs/48459530062). Owner reported a modest perceived improvement; different world/cache conditions prevent a controlled speed claim. Concentrate on actual terrain import and database writes.
 
 - Legacy internal generation queues the existing capped unload drain immediately after submitting all releases on the same FIFO essential queue. Workers still join releases and drain. Remove a potential extra server tick of handoff; retain the 100-iteration cap, tickets, population order, shutdown checks and server budget.
@@ -9,3 +11,7 @@ Base: A18 `4437cc596f4e7eac3f9fe4500cabfa12e96790d7`, [successful workflow](../.
 - Retain A18's exact original SQLite, cached GCC 16.2.0, Zstd flags, Java 8 compatibility, updater removal and ten protected scheduling fingerprints. Only ChunkWrapper is added to the common allowlist. Keep A18 as immediate rollback and A9 as designated known-good fallback.
 
 CI: one consolidated build; existing fingerprint, ABI, interoperability and packaging gates; at least 41 fork regressions. Target gameplay remains unverified. Compare same seed/settings/coordinates/cache and collect visible coverage, frame/tick times and DH queue counts; use separate JFR diagnostic where available. No speculative async worldgen, cross-event retention, relaxed database durability, changed worker limits or forced quality reductions. The height-map read/array counts are algorithmic, not measured frame or completion improvements.
+
+## Owner test — 2026-12-10
+
+Compared `logs(20261210-031133).zip` (A18, 373 s) and `logs(20261210-033023).zip` (A19, 101 s), from login to server stop. A18 spawn chunk (14,14); A19 (-12,9); different world names. Within the common 101-second window, Forge logged 17 versus 6 cascading generation warnings. Maximum Chebyshev distance from initial spawn to a warned newly loaded chunk at 30/60/90/101 s: A18 27/43/43/43; A19 15/19/32/32. Both integrated-server startup durations were 14 s and Celeritas used ten workers; neither log reports a DH runtime error. These are indirect diagnostic observations, not completed-chunk throughput or a controlled benchmark. The owner's visible-loading regression is sufficient to reject A19 as the preferred build. The immediate unload-drain submission changes inter-event timing and is a leading hypothesis, not a demonstrated cause. Do not inherit A19 changes in the next candidate without isolated evidence. Retain A19 for investigation; use the existing A18 release, not a redundant rollback compilation. Next candidate needs same-world stage timings before scheduling or native changes.
