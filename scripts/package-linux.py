@@ -171,8 +171,13 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("zstd", type=Path, nargs="?")
     parser.add_argument("sqlite", type=Path, nargs="?")
+    parser.add_argument("--keep-original-sqlite", action="store_true",
+                        help="Replace only Zstd; retain the fingerprint-verified upstream SQLite")
     args = parser.parse_args()
-    if (args.zstd is None) != (args.sqlite is None):
+    if args.keep_original_sqlite:
+        if args.zstd is None or args.sqlite is not None:
+            parser.error("--keep-original-sqlite requires only the Zstd replacement directory")
+    elif (args.zstd is None) != (args.sqlite is None):
         parser.error("Pass both native replacement directories or leave both blank")
     jars = list(args.source.glob("*.jar"))
     if len(jars) != 1:
@@ -180,6 +185,7 @@ def main():
     replacement_paths = {}
     if args.zstd is not None:
         replacement_paths[ZSTD_NATIVE] = args.zstd / Path(ZSTD_NATIVE).name
+    if args.sqlite is not None:
         replacement_paths[SQLITE_NATIVE] = args.sqlite / Path(SQLITE_NATIVE).name
     package(jars[0], args.destination, replacement_paths)
 

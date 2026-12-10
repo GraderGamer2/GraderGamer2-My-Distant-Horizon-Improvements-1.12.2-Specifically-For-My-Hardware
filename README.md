@@ -26,9 +26,10 @@ Edit the applied source in that worktree. Refresh the affected patch with `git -
 
 ## Validation and history
 
-CI fetches the exact upstream revisions, compares the unmodified Forge build with the owner JAR, then builds the patched candidate. It checks the protected scheduling bytecode, runs Java and packaging regressions, and verifies JNI exports and SQLite/Zstd interop before publishing. The release uses the pinned GCC 16.2.0 stage 3 toolchain for Zstd and SQLite.
+CI fetches the exact upstream revisions, compares the unmodified Forge build with the owner JAR, then builds the patched candidate. It checks the protected scheduling bytecode, runs Java and packaging regressions, and verifies JNI exports and SQLite/Zstd interop before publishing. A18 uses the pinned GCC 16.2.0 stage 3 toolchain for Zstd and retains the exact owner-fingerprint upstream SQLite binary as a controlled performance candidate.
 
 - [Development rules](AGENTS.md), [baseline provenance](docs/BASELINE.md) and [test protocol](docs/PERFORMANCE.md).
+- [A18 loading-latency candidate](docs/CANDIDATE-A18.md).
 - [A17 sustained LOD processing and verification](docs/CANDIDATE-A17.md).
 - [A16 codebase review, fixes and validation](docs/CANDIDATE-A16.md).
 - [Earlier candidates and toolchain history](docs/). [A14](docs/CANDIDATE-A14.md) isolates the compiler change. [A15](docs/CANDIDATE-A15.md) is the preceding runtime build.

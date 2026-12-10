@@ -23,6 +23,18 @@ def group(archive, prefix):
 
 report = {}
 with zipfile.ZipFile(locate(sys.argv[1])) as baseline, zipfile.ZipFile(locate(sys.argv[2])) as candidate:
+    # Legacy integration is not a protected core scheduler. Permit only the
+    # two explicitly reviewed common classes (and their nested classes).
+    allowed_common = {
+        "com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator",
+        "com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper",
+    }
+    def common_unchanged(archive):
+        return {n: hashlib.sha256(archive.read(n)).hexdigest()
+                for n in archive.namelist()
+                if n.startswith("com/seibel/distanthorizons/common/") and n.endswith(".class")
+                and not any(n == p + ".class" or n.startswith(p + "$") for p in allowed_common)}
+    assert common_unchanged(baseline) == common_unchanged(candidate), "Unreviewed common bytecode changed"
     for path in protected:
         prefix = path.split("/src/main/java/", 1)[1].removesuffix(".java")
         before, after = group(baseline, prefix), group(candidate, prefix)

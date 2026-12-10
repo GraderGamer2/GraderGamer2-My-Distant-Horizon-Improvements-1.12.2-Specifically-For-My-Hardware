@@ -1299,4 +1299,29 @@ public class GG2CandidateTest {
         int id = FullDataPointUtil.getId(source.getColumnAtRelPos(x, z).getLong(0));
         return source.mapping.getBlockStateWrapper(id).getSerialString();
     }
+
+    @Test
+    public void serverTickHealthMatchesUpstreamSortAndMean() {
+        Random random = new Random(1801);
+        for (int length : new int[] {1, 2, 17, 99, 100, 101, 200, 1000}) {
+            for (int trial = 0; trial < 250; trial++) {
+                long[] ticks = new long[length];
+                for (int i = 0; i < length; i++) {
+                    ticks[i] = trial % 3 == 0 ? 24999999L + random.nextInt(3)
+                            : trial % 3 == 1 ? (random.nextInt(100) == 0 ? 50000000L : 1000000L)
+                            : random.nextInt(80000000);
+                }
+                long[] original = ticks.clone();
+                long[] copy = ticks.clone();
+                Arrays.sort(copy);
+                int index = Math.max(0, (int)Math.ceil(0.99 * length) - 1);
+                boolean expected = Arrays.stream(copy).average().orElse(0) * 1e-6 < 25.0
+                        && copy[index] * 1e-6 < 50.0;
+                Assert.assertEquals(expected,
+                        com.seibel.distanthorizons.core.util.LodUtil.areServerTicksHealthy(ticks));
+                Assert.assertArrayEquals(original, ticks);
+            }
+        }
+        Assert.assertTrue(com.seibel.distanthorizons.core.util.LodUtil.areServerTicksHealthy(new long[0]));
+    }
 }

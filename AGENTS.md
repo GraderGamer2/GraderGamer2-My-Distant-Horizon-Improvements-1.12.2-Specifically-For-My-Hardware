@@ -17,3 +17,7 @@ Start with [README.md](README.md), [baseline provenance](docs/BASELINE.md), and 
 Read the [A9 checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md) and [test protocol](docs/PERFORMANCE.md) before further tuning. A9 is the designated rollback. Preserve A10 and A11 as owner-observed comparisons and A14 as the compiler-only comparison.
 
 Use separate copies of one world with the same seed, spawn, route, settings, JVM, warmup and LOD cache state. Compare with official 3.4.1 and the owner-observed checkpoints. Record ordinary chunk load, visible LOD completion, frame times, server ticks, CPU use and thermals. Use profiling to identify bottlenecks. Treat microbenchmarks and cascading-generation warnings as diagnostic evidence and base gameplay speed claims on measurements on the target hardware.
+
+## A18 loading-latency exception
+
+A18 retains all ten protected core scheduler fingerprints and original tick budget, generation order, and quality settings. Only the two declared common wrapper class families may differ from the clean common bytecode. The measured Xeon SQLite regression justifies a provisional official-native A/B candidate; it is not a target-Ryzen result. Preserve A17 as control, keep Zstd flags unchanged, and do not replace the protected scheduling policy until same-world evidence exists.

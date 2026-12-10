@@ -108,19 +108,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: A17-test-diagnostics
+          name: A18-test-diagnostics
           path: |
             ${{ runner.temp }}/dh-build/coreSubProjects/core/build/test-results/test/
             jit-effective-flags.txt
           if-no-files-found: warn
-      - name: Verify targeted A17 regression test results
+      - name: Verify targeted A18 regression test results
         run: |
           python3 - "$RUNNER_TEMP/dh-build/coreSubProjects/core/build/test-results/test" <<'PY'
           import pathlib, sys, xml.etree.ElementTree as ET
           reports=list(pathlib.Path(sys.argv[1]).glob("TEST-tests.GG2CandidateTest.xml"))
-          assert len(reports)==1, "A17 regression tests not executed"
+          assert len(reports)==1, "A18 regression tests not executed"
           suite=ET.parse(reports[0]).getroot()
-          assert int(suite.attrib["tests"])>=38 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
+          assert int(suite.attrib["tests"])>=39 and int(suite.attrib["failures"])==0 and int(suite.attrib["errors"])==0 and int(suite.attrib["skipped"])==0
           PY
       - name: Inventory optimized candidate
         run: python3 scripts/compare-reference.py "$RUNNER_TEMP/dh-build" candidate
@@ -132,7 +132,7 @@ jobs:
           import json
           r=json.load(open("candidate/baseline-comparison.json"))
           assert r["version_matches"] and all(r["native_match"].values()), r
-          assert all(v for k,v in r["class_groups_match"].items() if k not in ("all","core")), r
+          assert all(v for k,v in r["class_groups_match"].items() if k not in ("all","core","common")), r
           PY
           cp profiles/zen3-aggressive-jit.txt candidate/
       - uses: actions/upload-artifact@v4
@@ -197,7 +197,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        library: [zstd, sqlite]
+        library: [zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -208,12 +208,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
-      - name: Restore pinned build dependency cache
-        if: matrix.library == 'sqlite'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/gg2-build-deps
-          key: slf4j-api-1.7.36-d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0
       - uses: actions/download-artifact@v4
         with:
           name: gcc16-toolchain
@@ -269,10 +263,11 @@ jobs:
         with:
           name: relocated-zstd-zen3
           path: zstd/
-      - uses: actions/download-artifact@v4
+      - name: Restore pinned smoke-test dependency cache
+        uses: actions/cache@v4
         with:
-          name: relocated-sqlite-zen3
-          path: sqlite/
+          path: ~/.cache/gg2-build-deps
+          key: slf4j-api-1.7.36-d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0
       - name: Verify Linux packaging regression
         run: python3 tests/test_package_linux.py
       - name: Assemble and verify native exports
@@ -281,29 +276,30 @@ jobs:
           for flag in avx2 bmi1 bmi2 fma aes pclmulqdq movbe adx sha_ni vaes vpclmulqdq; do
             grep -qw "$flag" /proc/cpuinfo || { echo "Runner lacks $flag; refusing native release"; exit 1; }
           done
-          python3 scripts/package-linux.py standard zen3 zstd sqlite
+          python3 scripts/package-linux.py standard zen3 zstd --keep-original-sqlite
+          python3 - <<'PY'
+          import json
+          name = "dh_sqlite/native/Linux/x86_64/libsqlitejdbc.so"
+          expected = json.load(open("reference/owner-3.4.1.json"))["native_sha256"][name]
+          record = json.load(open("zen3/linux-packaging.json"))["native"][name]
+          assert record["original_sha256"] == expected == record["packaged_sha256"], record
+          PY
           cp zstd/provenance.txt zen3/zstd-provenance.txt
           cp zstd/effective-optimizers.txt zen3/zstd-effective-optimizers.txt
           cp zstd/effective-target.txt zen3/zstd-effective-target.txt
           cp profiles/zen3-native-{cflags,ldflags}.txt zen3/
           cp profiles/gcc16-release-host-cflags.txt zen3/
           for report in comparison.tsv installed-sha256.txt input-compilers.txt; do
-            cmp "zstd/gcc-stage3-$report" "sqlite/gcc-stage3-$report"
             cp "zstd/gcc-stage3-$report" zen3/
           done
           cmp reference/gcc16-stage3-comparison.tsv zen3/gcc-stage3-comparison.tsv
-          cp sqlite/provenance.txt zen3/sqlite-provenance.txt
-          cp sqlite/effective-optimizers.txt zen3/sqlite-effective-optimizers.txt
-          cp sqlite/effective-target.txt zen3/sqlite-effective-target.txt
+          printf '%s\n' 'Upstream owner-fingerprint SQLite native retained; A18 controlled performance candidate.' > zen3/sqlite-provenance.txt
           cp profiles/zen3-aggressive-jit.txt zen3/
           cp standard/upstream-scheduling-verification.json zen3/
       - name: Test shaded JNI and SQLite interop
         run: |
           set -euo pipefail
-          # Reuse the dependency already fetched by the SQLite build; no Maven request here.
-          (cd sqlite && sha256sum --check SLF4J-SHA256SUMS)
-          printf '%s  %s\n' 'd3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0' sqlite/slf4j-api.jar | sha256sum --check
-          cp sqlite/slf4j-api.jar "$RUNNER_TEMP/slf4j-api.jar"
+          bash scripts/fetch-slf4j.sh "$RUNNER_TEMP/slf4j-api.jar"
           javac -d "$RUNNER_TEMP" tests/ShadedNativeSmoke.java
           mkdir -p "$RUNNER_TEMP/empty-lib" "$RUNNER_TEMP/smoke-tmp" "$RUNNER_TEMP/exchange"
           for mode in baseline native verify; do
@@ -313,19 +309,19 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: A17-linux-zen3-native
+          name: A18-linux-zen3-native
           path: zen3/
       - name: Publish the single Zen 3 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="3.4.1-A17-zen3-${GITHUB_SHA:0:7}"
+          tag="3.4.1-A18-zen3-${GITHUB_SHA:0:7}"
           shopt -s nullglob
           jars=(zen3/*.jar)
           [[ "${#jars[@]}" -eq 1 && "${jars[0]##*/}" == "DistantHorizons-3.4.1-1.12.2-forge.jar" ]]
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" zen3/* --clobber
           else
-            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A17 Linux Zen 3 English-only" --notes "Single hardware-specific build: Zen3 GCC 16.2.0-optimized Zstd and SQLite (validated self-hosted stage 3 compiler, four targeted object comparisons passed; not full canonical bootstrap). Linux x86-64 and American English only. Requires matching CPU. Upstream scheduler restored and bytecode verified against clean control. Faster packed terrain encoding and decoding, reusable parent-merge scratch, and one SQLite metadata lookup per section. In-game performance awaits target-hardware testing."
+            gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A18 Linux Zen 3 English-only" --notes "A18 loading-latency candidate: retain A17 core changes, exact owner-fingerprint SQLite native, optimized Zstd with cached verified GCC 16.2.0 stage 3, linear tick-health predicate, legacy chunk acquisition ownership and reduced completion handoff. Protected scheduler bytecode and unaffected common classes verified. Linux x86-64, English-only, Java 8 class files. Target gameplay improvement not yet measured."
           fi

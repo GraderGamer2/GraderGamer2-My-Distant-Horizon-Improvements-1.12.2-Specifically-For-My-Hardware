@@ -103,6 +103,29 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(packaged, keep)
         self.assertEqual(report["removed_by_category"]["empty_directories"]["count"], 1)
 
+    def test_explicit_zstd_only_mode_retains_sqlite(self):
+        self.write_jar(self.required)
+        replacements = self.source.parent / "zstd"
+        replacements.mkdir()
+        source = self.source.parent / "native.c"
+        source.write_text("void Java_test_method(void) {}\n")
+        library = replacements / Path(LINUX_BINARIES[0]).name
+        subprocess.run(["cc", "-shared", "-fPIC", str(source), "-o", str(library)], check=True)
+        # Use a valid original export set for the actual replacement check.
+        original = self.source.parent / "original.so"
+        source.write_text("void Java_test_method(void) { volatile int x = 1; (void)x; }\n")
+        subprocess.run(["cc", "-shared", "-fPIC", str(source), "-o", str(original)], check=True)
+        entries = {**self.required, LINUX_BINARIES[0]: original.read_bytes()}
+        self.write_jar(entries)
+        subprocess.run([sys.executable, str(SCRIPT), str(self.source), str(self.output),
+                        str(replacements), "--keep-original-sqlite"], check=True, capture_output=True)
+        with zipfile.ZipFile(self.output / JAR) as archive:
+            self.assertEqual(archive.read(LINUX_BINARIES[0]), library.read_bytes())
+            self.assertEqual(archive.read(LINUX_BINARIES[1]), entries[LINUX_BINARIES[1]])
+        report = json.loads((self.output / "linux-packaging.json").read_text())
+        sqlite = report["native"][LINUX_BINARIES[1]]
+        self.assertEqual(sqlite["original_sha256"], sqlite["packaged_sha256"])
+
     def test_unknown_native_blocks_publication(self):
         self.write_jar({**self.required, "native/mystery.so": b"unknown"})
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.source), str(self.output)], capture_output=True, text=True)

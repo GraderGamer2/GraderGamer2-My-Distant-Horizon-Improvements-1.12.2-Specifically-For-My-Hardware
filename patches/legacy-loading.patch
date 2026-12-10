@@ -1,0 +1,267 @@
+diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator.java b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator.java
+--- a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator.java
++++ b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator.java
+@@ -136,6 +136,18 @@
+ 	 * they must not force chunks with the released ticket.
+ 	 */
+ 	private volatile boolean closed = false;
++
++	/** Ownership belongs to one request, not to its theoretical 3x3 neighborhood.
++	 * Written on the server thread; read only after its request future completes. */
++	private static final class LegacyChunkRequest
++	{
++		final ChunkPos target;
++		final DhChunkPos[] acquired = new DhChunkPos[9];
++		int count;
++		boolean acquiredTarget;
++
++		LegacyChunkRequest(ChunkPos target) { this.target = target; }
++	}
+ 	#endif
+ 	
+ 	
+@@ -281,7 +293,11 @@
+ 	{
+ 		this.runValidation();
+ 		
+-		ArrayList<CompletableFuture<ChunkWrapper>> getChunkFutureList = new ArrayList<>();
++		int targetCount = genEvent.widthInChunks * genEvent.widthInChunks;
++		ArrayList<CompletableFuture<ChunkWrapper>> getChunkFutureList = new ArrayList<>(targetCount);
++		#if MC_VER <= MC_1_12_2
++		ArrayList<LegacyChunkRequest> legacyRequests = new ArrayList<>(targetCount);
++		#endif
+ 		try
+ 		{
+ 			//=====================//
+@@ -296,10 +312,16 @@
+ 					
+ 					CompletableFuture<ChunkWrapper> requestChunkFuture;
+ 					
+-					requestChunkFuture =
+-						this.requestChunkFromServerAsync(chunkPos)
+-							// log errors if necessary
+-							.whenCompleteAsync(
++					#if MC_VER <= MC_1_12_2
++					LegacyChunkRequest legacyRequest = new LegacyChunkRequest(chunkPos);
++					legacyRequests.add(legacyRequest);
++					requestChunkFuture = this.requestChunkFromServerAsync(chunkPos, legacyRequest)
++					#else
++					requestChunkFuture = this.requestChunkFromServerAsync(chunkPos)
++					#endif
++							// No common-pool handoff on successful completion: this callback
++							// only reports failures and does not access the Minecraft world.
++							.whenComplete(
+ 								(chunk, throwable) ->
+ 								{
+ 									// unwrap the CompletionException if necessary
+@@ -341,7 +363,7 @@
+ 			// but will also prevent over-queuing world gen tasks.
+ 			// If C2ME is present the CPU will still be well utilized.
+ 			
+-			ArrayList<IChunkWrapper> chunkWrappers = new ArrayList<>();
++			ArrayList<IChunkWrapper> chunkWrappers = new ArrayList<>(targetCount);
+ 			for (int i = 0; i < getChunkFutureList.size(); i++)
+ 			{
+ 				CompletableFuture<ChunkWrapper> getChunkFuture = getChunkFutureList.get(i);
+@@ -390,17 +412,23 @@
+ 			}
+ 			#endif
+ 			
+-			ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>();
++			ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>(targetCount);
+ 
+-			// release all chunks from the server to prevent out of memory issues.
+-			// on versions <= 1.12.2 each release also covers that chunk's neighbors,
+-			// which were acquired in requestChunkFromServerAsync.
++			// Release only the references actually acquired by each legacy request.
++			// A failed/closed request must never decrement another event's references.
++			#if MC_VER <= MC_1_12_2
++			for (LegacyChunkRequest request : legacyRequests)
++			{
++				releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, request));
++			}
++			#else
+ 			Iterator<ChunkPos> chunkPosIterator = ChunkPosGenStream.getIterator(genEvent.minChunkPos.getX(), genEvent.minChunkPos.getZ(), genEvent.widthInChunks, 0);
+ 			while (chunkPosIterator.hasNext())
+ 			{
+ 				ChunkPos chunkPos = chunkPosIterator.next();
+ 				releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, chunkPos));
+ 			}
++			#endif
+ 
+ 			// wait for all release futures to finish to prevent an issue where DH queues
+ 			// tickets faster than MC can clear them out
+@@ -523,7 +551,11 @@
+ 		}, MS_TO_IGNORE_CHUNK_AFTER_COMPLETION);
+ 	}
+ 
++	#if MC_VER <= MC_1_12_2
++	private CompletableFuture<ChunkWrapper> requestChunkFromServerAsync(ChunkPos chunkPos, LegacyChunkRequest request)
++	#else
+ 	private CompletableFuture<ChunkWrapper> requestChunkFromServerAsync(ChunkPos chunkPos)
++	#endif
+ 	{
+ 		#if MC_VER <= MC_1_12_2
+ 		{
+@@ -541,8 +573,7 @@
+ 				// releases are still processed after closing, so chunks acquired before that are freed normally
+ 				if (this.closed || !this.isLevelLoaded())
+ 				{
+-					// nothing was acquired, so the release won't revert the ignore added above
+-					this.scheduleRemovePosToIgnore(McObjectConverter.convert(chunkPos));
++					// The release handles the target ignore even when nothing was acquired.
+ 					return null;
+ 				}
+ 				
+@@ -558,7 +589,11 @@
+ 						int neighborPosX = chunkPos.x + dx;
+ 						int neighborPosZ = chunkPos.z + dz;
+ 						
+-						if (!this.acquireChunkRef(new DhChunkPos(neighborPosX, neighborPosZ)))
++						DhChunkPos neighbor = new DhChunkPos(neighborPosX, neighborPosZ);
++						boolean firstReference = this.acquireChunkRef(neighbor);
++						request.acquired[request.count++] = neighbor;
++						if (dx == 0 && dz == 0) request.acquiredTarget = true;
++						if (!firstReference)
+ 						{
+ 							// another generation event already has this chunk loaded
+ 							continue;
+@@ -566,7 +601,7 @@
+ 						
+ 						if (this.updateManager != null)
+ 						{
+-							this.updateManager.addPosToIgnore(new DhChunkPos(neighborPosX, neighborPosZ));
++							this.updateManager.addPosToIgnore(neighbor);
+ 						}
+ 
+ 						#if MC_VER <= MC_1_7_10
+@@ -656,7 +691,7 @@
+ 	 * See: https://github.com/pop4959/Chunky/pull/383
+ 	 */
+ 	#if MC_VER <= MC_1_12_2
+-	private CompletableFuture<Void> releaseChunkFromServerAsync(WorldServer level, ChunkPos chunkPos)
++	private CompletableFuture<Void> releaseChunkFromServerAsync(WorldServer level, LegacyChunkRequest request)
+ 	#else
+ 	private CompletableFuture<Void> releaseChunkFromServerAsync(ServerLevel level, ChunkPos chunkPos)
+ 	#endif
+@@ -664,24 +699,27 @@
+ 		#if MC_VER <= MC_1_12_2
+ 		return ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
+ 		{
++			ChunkPos chunkPos = request.target;
+ 			try
+ 			{
+ 				if (!this.isLevelLoaded())
+ 				{
+ 					return null;
+ 				}
++				if (!request.acquiredTarget)
++				{
++					this.scheduleRemovePosToIgnore(McObjectConverter.convert(chunkPos));
++				}
+ 				
+ 				ChunkProviderServer provider = (ChunkProviderServer) level.getChunkProvider();
+ 	
+-				// release the target chunk and the neighbors acquired in requestChunkFromServerAsync.
+-				// only the chunks that no other generation event needs anymore are actually unloaded.
+-				for (int dx = -1; dx <= 1; dx++)
++				// Iterate the recorded acquisitions in the original acquisition order.
++				for (int index = 0; index < request.count; index++)
+ 				{
+-					for (int dz = -1; dz <= 1; dz++)
++					DhChunkPos neighborDhPos = request.acquired[index];
++					int neighborPosX = neighborDhPos.getX();
++					int neighborPosZ = neighborDhPos.getZ();
+ 					{
+-						int neighborPosX = chunkPos.x + dx;
+-						int neighborPosZ = chunkPos.z + dz;
+-						DhChunkPos neighborDhPos = new DhChunkPos(neighborPosX, neighborPosZ);
+ 	
+ 						if (!this.releaseChunkRef(neighborDhPos))
+ 						{
+@@ -689,6 +727,8 @@
+ 							continue;
+ 						}
+ 	
++						try
++						{
+ 						// in both cases the chunk is only queued for unload here, it's actually
+ 						// freed by the drain once the whole generation event is done
+ 						#if MC_VER <= MC_1_7_10
+@@ -712,7 +752,15 @@
+ 						}
+ 						#endif
+ 	
+-						this.scheduleRemovePosToIgnore(neighborDhPos);
++						}
++						catch (Exception failure)
++						{
++							LOGGER.warn("Failed to retire generation neighbor ["+neighborDhPos+"].", failure);
++						}
++						finally
++						{
++							this.scheduleRemovePosToIgnore(neighborDhPos);
++						}
+ 					}
+ 				}
+ 			}
+diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper.java b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper.java
+--- a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper.java
++++ b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper.java
+@@ -1,7 +1,7 @@
+ package com.seibel.distanthorizons.common.wrappers.minecraft;
+ 
+ import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftSharedWrapper;
+-import java.util.Arrays;
++import com.seibel.distanthorizons.core.util.LodUtil;
+ import org.jetbrains.annotations.Nullable;
+ 
+ #if MC_VER > MC_1_12_2
+@@ -83,17 +83,8 @@
+ 			return true;
+ 		}
+ 		
+-		long[] sortedNanoTicks = nanoTicks.clone();
+-		Arrays.sort(sortedNanoTicks);
+-		
+-		// 99 percentile
+-		int p99Index = (int)Math.ceil(0.99 * sortedNanoTicks.length) - 1;
+-		double p99Ms = sortedNanoTicks[Math.max(0, p99Index)] * 1e-6; // convert from Nano to Milli
+-		
+-		double avgMs = Arrays.stream(sortedNanoTicks).average().orElse(0) * 1e-6; // convert from Nano to Milli
+-		
+-		return avgMs < 25.0 // 50 ms is standard tick rate
+-			&& p99Ms < 50.0;
++		// Keep the same snapshot and thresholds, without sorting or a stream pipeline.
++		return LodUtil.areServerTicksHealthy(nanoTicks.clone());
+ 	}
+ 	private long @Nullable [] getServerTickTimesNano()
+ 	{
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
+@@ -144,6 +144,24 @@
+ 		return true;
+ 	}
+ 	
++	/** Exact threshold predicate for the upstream average/p99 health check.
++	 * Count samples at or above the cutoff instead of sorting to obtain p99.
++	 * The input is a caller-owned snapshot of Minecraft's tick-time ring. */
++	public static boolean areServerTicksHealthy(long[] nanoTicks)
++	{
++		if (nanoTicks.length == 0) return true;
++		long sum = 0;
++		int slow = 0;
++		for (long nanos : nanoTicks)
++		{
++			sum += nanos;
++			if (nanos * 1e-6 >= 50.0) slow++;
++		}
++		int p99Index = Math.max(0, (int)Math.ceil(0.99 * nanoTicks.length) - 1);
++		return ((double)sum / nanoTicks.length) * 1e-6 < 25.0
++				&& slow <= nanoTicks.length - 1 - p99Index;
++	}
++
+ 	public static class AssertFailureException extends RuntimeException
+ 	{
+ 		public AssertFailureException(String message)
