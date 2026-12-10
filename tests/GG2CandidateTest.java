@@ -8,29 +8,43 @@ import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSour
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.BufferMergeDirectionEnum;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.BufferQuad;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
+import com.seibel.distanthorizons.core.file.fullDatafile.GeneratedFullDataSourceProvider;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
+import com.seibel.distanthorizons.core.sql.dto.FullDataSourceV2DTO;
+import com.seibel.distanthorizons.core.sql.repo.AbstractDhRepo;
+import com.seibel.distanthorizons.core.sql.repo.FullDataSourceV2Repo;
 import com.seibel.distanthorizons.core.util.FullDataPointUtil;
+import com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream;
 import com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataOutputStream;
+import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
 
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 
 import org.junit.Assert;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import testItems.wrappers.TestBiomeWrapper;
 import testItems.wrappers.TestBlockStateWrapper;
 
+import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.Random;
 import java.util.concurrent.*;
 
 public class GG2CandidateTest {
+
+    @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
     public void compressionRoundTrip() throws Exception {
@@ -1032,6 +1046,237 @@ public class GG2CandidateTest {
                     Assert.assertEquals(expected, actual);
                 }
             }
+        }
+    }
+
+    @Test
+    public void packedByteStreamsPreserveGrowthAndCursorSemantics() throws Exception {
+        for (EDhApiDataCompressionMode mode :
+                new EDhApiDataCompressionMode[] {
+                    EDhApiDataCompressionMode.UNCOMPRESSED, EDhApiDataCompressionMode.Z_STD_BLOCK
+                }) {
+            byte[] raw = new byte[8203];
+            new Random(7814).nextBytes(raw);
+            ByteArrayList encoded = new ByteArrayList();
+            try (DhDataOutputStream stream = DhDataOutputStream.create(mode, encoded)) {
+                for (byte value : raw) {
+                    stream.writeByte(value);
+                }
+            }
+
+            encoded.ensureCapacity(encoded.size() + 37);
+            try (PhantomArrayListCheckout checkout =
+                            FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
+                    DhDataInputStream stream = DhDataInputStream.create(encoded, mode, checkout)) {
+                Assert.assertEquals(raw[0] & 255, stream.readUnsignedByte());
+                stream.mark(raw.length);
+                Assert.assertEquals(raw[1] & 255, stream.readUnsignedByte());
+                Assert.assertEquals(5, stream.skipBytes(5));
+                Assert.assertEquals(raw[7] & 255, stream.readUnsignedByte());
+
+                stream.reset();
+                byte[] tail = new byte[raw.length - 1];
+                stream.readFully(tail);
+                Assert.assertArrayEquals(Arrays.copyOfRange(raw, 1, raw.length), tail);
+                Assert.assertEquals(-1, stream.read());
+            }
+        }
+    }
+
+    @Test
+    public void parentMergeDoesNotReuseAnInstalledColumn() throws Exception {
+        byte detail = (byte) (DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL + 1);
+        long parentPos = DhSectionPos.encode(detail, -3, 2);
+        long childPos = DhSectionPos.getChildByIndex(parentPos, 0);
+        try (FullDataSourceV2 parent = FullDataSourceV2.createEmpty(parentPos);
+                FullDataSourceV2 child = FullDataSourceV2.createEmpty(childPos)) {
+            writeSquare(child, 0, "stone");
+            writeSquare(child, 2, "dirt");
+            Assert.assertTrue(parent.updateFromDataSource(child));
+            LongArrayList first = parent.getColumnAtRelPos(0, 0);
+            LongArrayList second = parent.getColumnAtRelPos(1, 0);
+            Assert.assertNotSame(first, second);
+
+            Assert.assertFalse(parent.updateFromDataSource(child));
+            Assert.assertSame(first, parent.getColumnAtRelPos(0, 0));
+            Assert.assertSame(second, parent.getColumnAtRelPos(1, 0));
+
+            writeSquare(child, 2, "grass");
+            Assert.assertTrue(parent.updateFromDataSource(child));
+            Assert.assertSame(first, parent.getColumnAtRelPos(0, 0));
+            Assert.assertEquals("stone", getTerrainName(parent, 0, 0));
+            Assert.assertEquals("grass", getTerrainName(parent, 1, 0));
+        }
+    }
+
+    private static void writeSquare(FullDataSourceV2 child, int startX, String block)
+            throws Exception {
+        for (int x = startX; x < startX + 2; x++) {
+            for (int z = 0; z < 2; z++) {
+                setTerrain(child, x, z, block, EDhApiWorldGenerationStep.FEATURES);
+            }
+        }
+    }
+
+    @Test
+    public void compactionPreservesFirstSeenOrderAndRemovesUnusedIds() throws Exception {
+        long pos = DhSectionPos.encode(DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL, 3, -1);
+        try (FullDataSourceV2 target = FullDataSourceV2.createEmpty(pos);
+                FullDataSourceV2 source = FullDataSourceV2.createEmpty(pos)) {
+            setTerrain(target, 2, 0, "stone", EDhApiWorldGenerationStep.FEATURES);
+            setTerrain(target, 0, 0, "dirt", EDhApiWorldGenerationStep.FEATURES);
+            target.mapping.addIfNotPresentAndGetId(
+                    new TestBiomeWrapper("plains"), new TestBlockStateWrapper("unused"));
+
+            setTerrain(source, 0, 0, "dirt", EDhApiWorldGenerationStep.FEATURES);
+            Assert.assertFalse(target.updateFromDataSource(source));
+            Assert.assertEquals(2, target.mapping.size());
+            Assert.assertEquals(
+                    0, FullDataPointUtil.getId(target.getColumnAtRelPos(0, 0).getLong(0)));
+            Assert.assertEquals("dirt", getTerrainName(target, 0, 0));
+            Assert.assertEquals("stone", getTerrainName(target, 2, 0));
+        }
+    }
+
+    @Test
+    public void generationMetadataReadsDistinguishMissingRowsAndConvertLegacySteps()
+            throws Exception {
+        byte level = DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL;
+        long rawPos = DhSectionPos.encode(level, -7, 3);
+        long compressedPos = DhSectionPos.encode(level, -7, 4);
+        long missingPos = DhSectionPos.encode(level, -7, 5);
+        ByteArrayList steps = new ByteArrayList(new byte[] {99});
+        try (FullDataSourceV2Repo repo =
+                new FullDataSourceV2Repo(
+                        AbstractDhRepo.DEFAULT_DATABASE_TYPE,
+                        temporaryFolder.newFile("metadata.sqlite"))) {
+            writeGenerationSteps(
+                    repo,
+                    rawPos,
+                    EDhApiWorldGenerationStep.LIGHT,
+                    EDhApiDataCompressionMode.UNCOMPRESSED,
+                    false);
+            writeGenerationSteps(
+                    repo,
+                    compressedPos,
+                    EDhApiWorldGenerationStep.FEATURES,
+                    EDhApiDataCompressionMode.Z_STD_BLOCK,
+                    true);
+
+            Assert.assertFalse(repo.readColumnGenerationSteps(missingPos, steps));
+            Assert.assertArrayEquals(new byte[] {99}, steps.toByteArray());
+
+            repo.getColumnGenerationStepForPos(rawPos, steps);
+            Assert.assertEquals(FullDataSourceV2.WIDTH * FullDataSourceV2.WIDTH, steps.size());
+            Assert.assertEquals(
+                    EDhApiWorldGenerationStep.LIGHT.value, steps.getByte(steps.size() - 1));
+
+            Assert.assertTrue(repo.readColumnGenerationSteps(compressedPos, steps));
+            Assert.assertEquals(FullDataSourceV2.WIDTH * FullDataSourceV2.WIDTH, steps.size());
+            for (int i = 0; i < steps.size(); i++) {
+                Assert.assertEquals(EDhApiWorldGenerationStep.SURFACE.value, steps.getByte(i));
+            }
+        }
+    }
+
+    @Test
+    public void generationSelectionReadsEachSectionOnceAndPreservesOrder() throws Exception {
+        byte leaf = DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL;
+        long parent = DhSectionPos.encode((byte) (leaf + 1), -4, 8);
+        long missing = DhSectionPos.getChildByIndex(parent, 0);
+        long complete = DhSectionPos.getChildByIndex(parent, 1);
+        long partial = DhSectionPos.getChildByIndex(parent, 2);
+        long detailed = DhSectionPos.getChildByIndex(parent, 3);
+
+        Method find =
+                GeneratedFullDataSourceProvider.class.getDeclaredMethod(
+                        "findMissingSections",
+                        FullDataSourceV2Repo.class,
+                        long.class,
+                        byte.class,
+                        byte.class);
+        find.setAccessible(true);
+
+        try (MetadataCountingRepo repo =
+                new MetadataCountingRepo(temporaryFolder.newFile("requests.sqlite"))) {
+            writeGenerationSteps(
+                    repo,
+                    parent,
+                    EDhApiWorldGenerationStep.FEATURES,
+                    EDhApiDataCompressionMode.Z_STD_BLOCK,
+                    false);
+            writeGenerationSteps(
+                    repo,
+                    complete,
+                    EDhApiWorldGenerationStep.FEATURES,
+                    EDhApiDataCompressionMode.UNCOMPRESSED,
+                    false);
+            writeGenerationSteps(
+                    repo,
+                    partial,
+                    EDhApiWorldGenerationStep.SURFACE,
+                    EDhApiDataCompressionMode.Z_STD_BLOCK,
+                    false);
+            writeGenerationSteps(
+                    repo,
+                    detailed,
+                    EDhApiWorldGenerationStep.LIGHT,
+                    EDhApiDataCompressionMode.Z_STD_BLOCK,
+                    false);
+
+            byte required = EDhApiWorldGenerationStep.FEATURES.value;
+            LongArrayList children =
+                    (LongArrayList) find.invoke(null, repo, parent, leaf, required);
+            Assert.assertArrayEquals(new long[] {missing, partial}, children.toLongArray());
+            Assert.assertEquals(5, repo.metadataReads);
+            Assert.assertEquals(0, repo.existenceChecks);
+
+            repo.metadataReads = 0;
+            LongArrayList completeLeaf =
+                    (LongArrayList) find.invoke(null, repo, complete, leaf, required);
+            Assert.assertTrue(completeLeaf.isEmpty());
+            Assert.assertEquals(1, repo.metadataReads);
+            Assert.assertEquals(0, repo.existenceChecks);
+        }
+    }
+
+    private static void writeGenerationSteps(
+            FullDataSourceV2Repo repo,
+            long pos,
+            EDhApiWorldGenerationStep step,
+            EDhApiDataCompressionMode mode,
+            boolean legacy)
+            throws IOException {
+        try (FullDataSourceV2 data = FullDataSourceV2.createEmpty(pos)) {
+            ByteArrayList steps = data.columnGenerationSteps;
+            Arrays.fill(steps.elements(), 0, steps.size(), step.value);
+            try (FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateFromDataSource(data, mode)) {
+                if (legacy) {
+                    dto.dataFormatVersion = FullDataSourceV2DTO.DATA_FORMAT.V2_NO_BLOCK_MODELS;
+                }
+                repo.save(dto);
+            }
+        }
+    }
+
+    private static final class MetadataCountingRepo extends FullDataSourceV2Repo {
+        int metadataReads;
+        int existenceChecks;
+
+        MetadataCountingRepo(File file) throws SQLException, IOException {
+            super(AbstractDhRepo.DEFAULT_DATABASE_TYPE, file);
+        }
+
+        @Override
+        public boolean readColumnGenerationSteps(long pos, ByteArrayList output) {
+            this.metadataReads++;
+            return super.readColumnGenerationSteps(pos, output);
+        }
+
+        @Override
+        public boolean existsWithKey(Long pos) {
+            this.existenceChecks++;
+            return super.existsWithKey(pos);
         }
     }
 

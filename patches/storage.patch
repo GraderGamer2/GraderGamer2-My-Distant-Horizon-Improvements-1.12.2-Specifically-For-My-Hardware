@@ -1,3 +1,190 @@
+diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/file/fullDatafile/GeneratedFullDataSourceProvider.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/file/fullDatafile/GeneratedFullDataSourceProvider.java
+index ac17ea05caf46f91c7c2051d4cce79544cbccd96..6b9de2e8fdd45d1b53fced9a75507a184864136f 100644
+--- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/file/fullDatafile/GeneratedFullDataSourceProvider.java
++++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/file/fullDatafile/GeneratedFullDataSourceProvider.java
+@@ -36,6 +36,7 @@ import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
+ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
+ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListPool;
+ import com.seibel.distanthorizons.core.pos.DhSectionPos;
++import com.seibel.distanthorizons.core.sql.repo.FullDataSourceV2Repo;
+ import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
+ import com.seibel.distanthorizons.core.render.renderer.IDebugRenderable;
+ import com.seibel.distanthorizons.core.util.ExceptionUtil;
+@@ -379,118 +380,75 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
+ 	@Override
+ 	public LongArrayList getPositionsToRetrieve(long pos, byte generatorDetailLevel)
+ 	{
+-		IFullDataSourceRetrievalQueue worldGenQueue = this.worldGenQueueRef.get();
+-		if (worldGenQueue == null)
++		if (this.worldGenQueueRef.get() == null)
+ 		{
+ 			return null;
+ 		}
+-		
+-		
+-		EDhApiWorldGenerationStep requiredWorldGenStep = this.getRequiredWorldGenStep(pos);
+-		
+-		
+-		
+-		// don't check any child positions if this position is already fully generated 
+-		if (this.repo.existsWithKey(pos))
++		return findMissingSections(this.repo, pos, generatorDetailLevel, this.getRequiredWorldGenStep(pos).value);
++	}
++
++	private static LongArrayList findMissingSections(
++			FullDataSourceV2Repo repo, long pos, byte generatorDetailLevel, byte requiredStep)
++	{
++		LongArrayList positions = new LongArrayList();
++		try (PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutByteArrays(1))
+ 		{
+-			try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutByteArrays(1))
++			ByteArrayList steps = checkout.getByteArray(0, 0);
++			boolean sectionExists = repo.readColumnGenerationSteps(pos, steps);
++			// Preserve the strict parent shortcut. A section at the threshold still checks its children.
++			if (sectionExists && parentExceedsRequiredStep(steps, requiredStep))
+ 			{
+-				ByteArrayList columnGenStepArray = checkout.getByteArray(0, FullDataSourceV2.WIDTH*FullDataSourceV2.WIDTH);
+-				this.repo.getColumnGenerationStepForPos(pos, columnGenStepArray);
+-				if (columnGenStepArray.size() != 0)
++				return positions;
++			}
++
++			DhSectionPos.forEachChildAtDetailLevel(pos, generatorDetailLevel, (childPos) ->
++			{
++				// At the same detail the iterator visits only pos, whose metadata was just read.
++				boolean childExists = childPos == pos ? sectionExists : repo.readColumnGenerationSteps(childPos, steps);
++				if (!childExists || childNeedsGeneration(steps, requiredStep))
+ 				{
+-					boolean positionFullyGenerated = true;
+-					
+-					// check if any positions are ungenerated
+-					for (int i = 0; i < columnGenStepArray.size(); i++)
+-					{
+-						byte genStepByte = columnGenStepArray.getByte(i);
+-						if (genStepByte == EDhApiWorldGenerationStep.EMPTY.value
+-							|| genStepByte == EDhApiWorldGenerationStep.DOWN_SAMPLED.value
+-							|| genStepByte <= requiredWorldGenStep.value)
+-						{
+-							positionFullyGenerated = false;
+-							break;
+-						}
+-					}
+-					
+-					if (positionFullyGenerated)
+-					{
+-						return new LongArrayList();
+-					}
++					positions.add(childPos);
+ 				}
+-			}
++			});
+ 		}
+-		
+-		
+-		
+-		// this section is missing one or more columns, queue the missing ones for generation.
+-		LongArrayList generationList = new LongArrayList();
+-		
+-		DhSectionPos.forEachChildAtDetailLevel(pos, generatorDetailLevel, (genPos) ->
++		return positions;
++	}
++
++	private static boolean parentExceedsRequiredStep(ByteArrayList steps, byte requiredStep)
++	{
++		if (steps.isEmpty())
++		{
++			return false;
++		}
++
++		byte[] values = steps.elements();
++		for (int i = 0, size = steps.size(); i < size; i++)
+ 		{
+-			if (!this.repo.existsWithKey(genPos))
++			if (values[i] <= requiredStep)
+ 			{
+-				// nothing exists for this position, it needs generation
+-				generationList.add(genPos);
++				return false;
+ 			}
+-			else
++		}
++		return true;
++	}
++
++	private static boolean childNeedsGeneration(ByteArrayList steps, byte requiredStep)
++	{
++		if (steps.isEmpty())
++		{
++			return false;
++		}
++
++		int columnCount = FullDataSourceV2.WIDTH * FullDataSourceV2.WIDTH;
++		for (int i = 0; i < columnCount; i++)
++		{
++			byte step = steps.getByte(i);
++			if (step < requiredStep && EDhApiWorldGenerationStep.fromValue(step) != null)
+ 			{
+-				
+-				EDhApiWorldGenerationStep currentMinWorldGenStep = EDhApiWorldGenerationStep.LIGHT;
+-				try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutByteArrays(1))
+-				{
+-					ByteArrayList columnGenerationSteps = checkout.getByteArray(0, FullDataSourceV2.WIDTH*FullDataSourceV2.WIDTH);
+-					this.repo.getColumnGenerationStepForPos(genPos, columnGenerationSteps);
+-					if (columnGenerationSteps.isEmpty())
+-					{
+-						// shouldn't happen, but just in case
+-						return;
+-					}
+-					
+-					
+-					
+-					checkWorldGenLoop:
+-					for (int x = 0; x < FullDataSourceV2.WIDTH; x++)
+-					{
+-						for (int z = 0; z < FullDataSourceV2.WIDTH; z++)
+-						{
+-							int index = FullDataSourceV2.relativePosToIndex(x, z);
+-							byte genStepValue = columnGenerationSteps.getByte(index);
+-							
+-							if (genStepValue < currentMinWorldGenStep.value)
+-							{
+-								EDhApiWorldGenerationStep newWorldGenStep = EDhApiWorldGenerationStep.fromValue(genStepValue);
+-								if (newWorldGenStep != null && newWorldGenStep.value < currentMinWorldGenStep.value)
+-								{
+-									currentMinWorldGenStep = newWorldGenStep;
+-								}
+-							}
+-							
+-							if (currentMinWorldGenStep == EDhApiWorldGenerationStep.EMPTY 
+-								|| currentMinWorldGenStep == EDhApiWorldGenerationStep.DOWN_SAMPLED
+-								|| currentMinWorldGenStep.value < requiredWorldGenStep.value)
+-							{
+-								// queue the task
+-								break checkWorldGenLoop;
+-							}
+-						}
+-					}
+-				}
+-				
+-				if (currentMinWorldGenStep != EDhApiWorldGenerationStep.EMPTY
+-					&& currentMinWorldGenStep != EDhApiWorldGenerationStep.DOWN_SAMPLED
+-					&& currentMinWorldGenStep.value >= requiredWorldGenStep.value)
+-				{
+-					// no world gen needed for this position
+-					return;
+-				}
+-				
+-				generationList.add(genPos);
++				return true;
+ 			}
+-		});
+-		
+-		return generationList;
++		}
++		return false;
+ 	}
+ 	
+ 	//endregion world gen
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java
 index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40ea85d5b8 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java
@@ -253,10 +440,18 @@ index ccad5cc1710450b68df0d966d12977a82b7d8df3..b7e50bef52d81f56174566775edd38ce
  		do
  		{
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
-index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9aaf45cbfe 100644
+index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d49077015 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
-@@ -94,125 +94,71 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -33,6 +33,7 @@ import com.seibel.distanthorizons.core.util.BoolUtil;
+ import com.seibel.distanthorizons.core.util.ListUtil;
+ import com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream;
+ import it.unimi.dsi.fastutil.bytes.ByteArrayList;
++import it.unimi.dsi.fastutil.bytes.ByteArrays;
+ import it.unimi.dsi.fastutil.longs.LongArrayList;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -94,125 +95,71 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  	
  	public FullDataSourceV2DTO convertResultSetToDto(ResultSet resultSet, boolean includeAdjacent) throws ClassCastException, IOException, SQLException
  	{
@@ -429,7 +624,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  			"INSERT INTO " + this.getTableName() + " (\n" +
  			"   DetailLevel, PosX, PosZ, \n" +
  			"   MinY, DataChecksum, \n" +
-@@ -246,8 +192,11 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -246,8 +193,11 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			(dto.regenerate != null ? "   ,Regenerate = excluded.Regenerate \n" : "") +
  			
  			"   ,LastModifiedUnixDateTime = excluded.LastModifiedUnixDateTime \n"
@@ -443,7 +638,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  		
  		
  		PreparedStatement statement = this.createPreparedStatement(upsertSqlTemplate);
-@@ -492,10 +441,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -492,10 +442,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -457,7 +652,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -551,10 +500,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -551,10 +501,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -471,16 +666,111 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -611,7 +560,7 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -574,72 +524,72 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+ 			"select ColumnGenerationStep, CompressionMode, DataFormatVersion " +
+ 			"from "+this.getTableName()+" " +
+ 			"WHERE DetailLevel = ? AND PosX = ? AND PosZ = ?";
+-	/** @return null if nothing exists for this position */
+ 	public void getColumnGenerationStepForPos(long pos, ByteArrayList outputByteArray)
++	{
++		this.readColumnGenerationSteps(pos, outputByteArray);
++	}
++
++	/** Returns false when no row is present or the repository is closed. */
++	public boolean readColumnGenerationSteps(long pos, ByteArrayList outputByteArray)
+ 	{
+ 		try (PreparedStatement statement = this.createPreparedStatement(this.getColumnGenerationStepSql))
+ 		{
+ 			if (statement == null)
+ 			{
+-				return;
++				return false;
+ 			}
+-			
+-			
++
+ 			int detailLevel = DhSectionPos.getDetailLevel(pos) - DhSectionPos.SECTION_MINIMUM_DETAIL_LEVEL;
+-			
+-			
+-			
+-			int i = 1;
+-			statement.setInt(i++, detailLevel);
+-			statement.setInt(i++, DhSectionPos.getX(pos));
+-			statement.setInt(i++, DhSectionPos.getZ(pos));
+-			
+-			
++			statement.setInt(1, detailLevel);
++			statement.setInt(2, DhSectionPos.getX(pos));
++			statement.setInt(3, DhSectionPos.getZ(pos));
++
+ 			try (ResultSet result = this.query(statement))
+ 			{
+ 				if (result == null || !result.next())
+ 				{
+-					return;
++					return false;
+ 				}
+-				
+-				
+-				byte compressionModeEnumValue = result.getByte("CompressionMode");
+-				EDhApiDataCompressionMode compressionModeEnum = EDhApiDataCompressionMode.getFromValue(compressionModeEnumValue);
+-				byte dataFormatVersion = result.getByte("DataFormatVersion");
+-				
+-				// decompress the data
++
++				EDhApiDataCompressionMode compressionMode = EDhApiDataCompressionMode.getFromValue(result.getByte(2));
++				byte dataFormatVersion = result.getByte(3);
++				byte[] blob = result.getBytes(1);
  				try
  				{
- 					ByteArrayList byteArrayList = new ByteArrayList();
+-					ByteArrayList byteArrayList = new ByteArrayList();
 -					putAllBytes(result.getBinaryStream("ColumnGenerationStep"), byteArrayList);
-+					copyBlob(result.getBytes("ColumnGenerationStep"), byteArrayList);
- 					try(PhantomArrayListCheckout checkout = FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
- 						DhDataInputStream compressedIn = DhDataInputStream.create(byteArrayList, compressionModeEnum, checkout))
+-					try(PhantomArrayListCheckout checkout = FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
+-						DhDataInputStream compressedIn = DhDataInputStream.create(byteArrayList, compressionModeEnum, checkout))
++					if (compressionMode == EDhApiDataCompressionMode.UNCOMPRESSED)
  					{
-@@ -825,10 +774,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+-						putAllBytes(compressedIn, outputByteArray);
++						copyBlob(blob, outputByteArray);
++					}
++					else
++					{
++						byte[] compressed = blob == null ? ByteArrays.EMPTY_ARRAY : blob;
++						try (PhantomArrayListCheckout checkout = FullDataSourceV2DTO.ARRAY_LIST_POOL.checkoutByteArrays(1);
++							 DhDataInputStream stream = DhDataInputStream.create(compressed, compressionMode, checkout))
++						{
++							putAllBytes(stream, outputByteArray);
++						}
+ 					}
+ 					FullDataSourceV2DTO.convertOldGenerationSteps(outputByteArray, dataFormatVersion);
+ 				}
+ 				catch (IOException e)
+ 				{
+ 					LOGGER.warn("Decompression issue when getting column gen steps for pos: [" + DhSectionPos.toString(pos) + "], deleting corrupted data.", e);
+-					
+ 					this.deleteWithKey(pos);
+ 					ListUtil.clearAndSetSize(outputByteArray, FullDataSourceV2.WIDTH * FullDataSourceV2.WIDTH);
+ 				}
++				return true;
+ 			}
+ 		}
+ 		catch (SQLException e)
+ 		{
+-			// done to handle resultSet.get() methods which can throw closed exceptions
+ 			if (DbConnectionClosedException.isClosedException(e))
+ 			{
+-				return;
++				return false;
+ 			}
+-			
+ 			throw new RuntimeException(e);
+ 		}
+ 	}
+-	
++
+ 	/** 
+ 	 * Uses the same math as {@link DataSourceRetrievalTask#DataSourceRetrievalTask(long, byte)} 
+ 	 * to determine chunk counts.
+@@ -825,10 +775,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -494,7 +784,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -916,6 +865,18 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -916,6 +866,18 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  	//================//
  	//region
  	
@@ -513,7 +803,7 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  	private static ByteArrayList putAllBytes(@Nullable InputStream inputStream, @Nullable ByteArrayList existingArrayList) throws IOException
  	{
  		if (existingArrayList == null)
-@@ -932,11 +893,20 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
+@@ -932,11 +894,20 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  		{
  			if (inputStream != null)
  			{
@@ -539,10 +829,32 @@ index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..2a60e04672c66b583e137c12bb3f0f9a
  			}
  		}
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java
-index 3cfe29912c004ce915c19a8a277901b65c86adeb..7c923bfba39ba884c4ffc28cbfb37eafa1e42230 100644
+index 3cfe29912c004ce915c19a8a277901b65c86adeb..e21d8e0bdbd10fd21cc65edf68fa5c46a37b1bac 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataInputStream.java
-@@ -54,7 +54,15 @@ public class DhDataInputStream extends DataInputStream
+@@ -46,6 +46,21 @@ public class DhDataInputStream extends DataInputStream
+ 	private static final ThreadLocal<ResettableArrayCache> LZMA_RESETTABLE_ARRAY_CACHE_GETTER = ThreadLocal.withInitial(() -> new ResettableArrayCache(new LzmaArrayCache()));
+ 	
+ 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
++
++	/** Packed block data uses a single reader and has a fixed logical length. */
++	private static final class ArrayInput extends ByteArrayInputStream
++	{
++		ArrayInput(byte[] bytes, int length)
++		{
++			super(bytes, 0, length);
++		}
++
++		@Override
++		public int read()
++		{
++			return this.pos < this.count ? this.buf[this.pos++] & 0xFF : -1;
++		}
++	}
+ 	
+ 	
+ 	
+@@ -54,7 +69,15 @@ public class DhDataInputStream extends DataInputStream
  	//=============//
  	
  	public static DhDataInputStream create(ByteArrayList byteArrayList, EDhApiDataCompressionMode compressionMode, PhantomArrayListCheckout checkout) throws IOException
@@ -551,7 +863,7 @@ index 3cfe29912c004ce915c19a8a277901b65c86adeb..7c923bfba39ba884c4ffc28cbfb37eaf
 +		// Block decompression is synchronous; the pooled input is read only here.
 +		if (compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK) {
 +			ByteArrayList data = PooledZstdDecompressor.decompressFrame(byteArrayList.elements(), byteArrayList.size(), checkout);
-+			return new DhDataInputStream(new ByteArrayInputStream(data.elements(), 0, data.size()), compressionMode);
++			return new DhDataInputStream(new ArrayInput(data.elements(), data.size()), compressionMode);
 +		}
 +		// Preserve independent stream ownership for the other modes.
 +		return create(byteArrayList.toByteArray(), compressionMode, checkout);
@@ -559,7 +871,20 @@ index 3cfe29912c004ce915c19a8a277901b65c86adeb..7c923bfba39ba884c4ffc28cbfb37eaf
  	public static DhDataInputStream create(byte[] byteArray, EDhApiDataCompressionMode compressionMode, PhantomArrayListCheckout checkout) throws IOException
  	{
  		// Z_Std handling compression outside the stream provides a significant performance boost
-@@ -73,10 +81,10 @@ public class DhDataInputStream extends DataInputStream
+@@ -62,7 +85,11 @@ public class DhDataInputStream extends DataInputStream
+ 		if (compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK)
+ 		{
+ 			ByteArrayList pooledByteArrayList = PooledZstdDecompressor.decompressFrame(byteArray, checkout);
+-			byteArrayInputStream = new ByteArrayInputStream(pooledByteArrayList.elements(), 0, pooledByteArrayList.size());
++			byteArrayInputStream = new ArrayInput(pooledByteArrayList.elements(), pooledByteArrayList.size());
++		}
++		else if (compressionMode == EDhApiDataCompressionMode.UNCOMPRESSED)
++		{
++			byteArrayInputStream = new ArrayInput(byteArray, byteArray.length);
+ 		}
+ 		else
+ 		{
+@@ -73,10 +100,10 @@ public class DhDataInputStream extends DataInputStream
  	}
  	private DhDataInputStream(ByteArrayInputStream stream, EDhApiDataCompressionMode compressionMode) throws IOException
  	{ 
@@ -572,7 +897,7 @@ index 3cfe29912c004ce915c19a8a277901b65c86adeb..7c923bfba39ba884c4ffc28cbfb37eaf
  	{
  		try
  		{
-@@ -136,7 +144,7 @@ public class DhDataInputStream extends DataInputStream
+@@ -136,7 +163,7 @@ public class DhDataInputStream extends DataInputStream
  		{
  			// LZ4 has the same bug as XZ (listed above)
  			// just with a slightly different exception and error message
@@ -582,7 +907,7 @@ index 3cfe29912c004ce915c19a8a277901b65c86adeb..7c923bfba39ba884c4ffc28cbfb37eaf
  				return -1;
  			}
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java
-index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e97e0f4abc 100644
+index fd04f635c4070cd4037158d2309b15c5327e51c6..27feeca758a1df09f4d6df03800bb5930293d863 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/objects/dataStreams/DhDataOutputStream.java
 @@ -20,6 +20,8 @@
@@ -594,7 +919,7 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
  import com.seibel.distanthorizons.api.enums.config.EDhApiDataCompressionMode;
  import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
  import it.unimi.dsi.fastutil.bytes.ByteArrayList;
-@@ -38,11 +40,65 @@ import java.io.*;
+@@ -38,11 +40,79 @@ import java.io.*;
   */
  public class DhDataOutputStream extends DataOutputStream
  {
@@ -637,6 +962,20 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
 +			}
 +		}
 +
++		@Override
++		public void write(int value)
++		{
++			// Each encoder owns its buffer. The superclass handles growth and size limits.
++			if (this.count < this.buf.length)
++			{
++				this.buf[this.count++] = (byte) value;
++			}
++			else
++			{
++				super.write(value);
++			}
++		}
++
 +		byte[] buffer() { return this.buf; }
 +
 +		void recycle()
@@ -661,7 +1000,7 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
  	private final EDhApiDataCompressionMode compressionMode;
  	
  	
-@@ -55,17 +111,17 @@ public class DhDataOutputStream extends DataOutputStream
+@@ -55,17 +125,17 @@ public class DhDataOutputStream extends DataOutputStream
  	 * @param outputByteArray where the contents of this stream will be written to when done
  	 */
  	public static DhDataOutputStream create(EDhApiDataCompressionMode compressionMode, ByteArrayList outputByteArray) throws IOException
@@ -683,7 +1022,7 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
  	{
  		try
  		{
-@@ -107,7 +163,7 @@ public class DhDataOutputStream extends DataOutputStream
+@@ -107,7 +177,7 @@ public class DhDataOutputStream extends DataOutputStream
  			catch (Error e)
  			{
  				// Should only happen if there's a library issue
@@ -692,21 +1031,29 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
  				throw e;
  			}
  	}
-@@ -119,23 +175,68 @@ public class DhDataOutputStream extends DataOutputStream
+@@ -119,23 +189,68 @@ public class DhDataOutputStream extends DataOutputStream
  	//================//
  	
  	@Override
 -	public void close() throws IOException 
 +	public synchronized void close() throws IOException
-+	{
+ 	{
+-		super.close();
+-		
+-		
+-		this.outputByteArray.clear();
+-		if (this.compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK)
 +		boolean block = this.compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK;
 +		if (block && this.wrappedByteStream.recycled)
-+		{
+ 		{
+-			this.outputByteArray.addElements(0, Zstd.compress(this.wrappedByteStream.toByteArray(), 3));
 +			return;
-+		}
+ 		}
+-		else
 +
 +		try
-+		{
+ 		{
+-			this.outputByteArray.addElements(0, this.wrappedByteStream.toByteArray());
 +			super.close();
 +			this.outputByteArray.clear();
 +			if (block)
@@ -728,26 +1075,18 @@ index fd04f635c4070cd4037158d2309b15c5327e51c6..f10a6d01b9100f1d721102ebaa1f42e9
 +	}
 +
 +	private void compressZstdBlock() throws IOException
- 	{
--		super.close();
--		
--		
--		this.outputByteArray.clear();
--		if (this.compressionMode == EDhApiDataCompressionMode.Z_STD_BLOCK)
++	{
 +		int sourceSize = this.wrappedByteStream.size();
 +		long bound = Zstd.compressBound(sourceSize);
 +		if (bound < 0 || bound > Integer.MAX_VALUE - 8)
- 		{
--			this.outputByteArray.addElements(0, Zstd.compress(this.wrappedByteStream.toByteArray(), 3));
++		{
 +			throw new IOException("Zstd frame too large: " + bound);
- 		}
--		else
++		}
 +
 +		// The JNI call reads the owned source buffer. Copy out only the resulting frame.
 +		CompressScratch scratch = COMPRESS_CONTEXTS.poll();
 +		if (scratch == null)
- 		{
--			this.outputByteArray.addElements(0, this.wrappedByteStream.toByteArray());
++		{
 +			scratch = new CompressScratch();
 +		}
 +

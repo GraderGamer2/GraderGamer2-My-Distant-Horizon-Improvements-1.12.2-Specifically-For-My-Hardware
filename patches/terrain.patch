@@ -171,10 +171,18 @@ index 56b7fab5fb9f8f89c0651157b9ce19d5b1995c3f..4441c1aee77715e23e175aee15c7725c
  	
  	//endregion
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
-index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659da13e878 100644
+index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..7a0500057aec74334636b9e64680d647f0f43aa0 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/dataObjects/fullData/sources/FullDataSourceV2.java
-@@ -50,6 +50,7 @@ import org.jetbrains.annotations.Nullable;
+@@ -42,7 +42,6 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper;
+ import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
+ import com.seibel.distanthorizons.coreapi.ModInfo;
+ import it.unimi.dsi.fastutil.bytes.ByteArrayList;
+-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+ import it.unimi.dsi.fastutil.ints.IntArrayList;
+ import it.unimi.dsi.fastutil.longs.LongArrayList;
+ import org.jetbrains.annotations.NotNull;
+@@ -50,6 +49,7 @@ import org.jetbrains.annotations.Nullable;
  
  import java.util.ArrayList;
  import java.util.Arrays;
@@ -182,7 +190,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  import java.util.List;
  
  /**
-@@ -469,107 +470,79 @@ public class FullDataSourceV2
+@@ -469,107 +469,79 @@ public class FullDataSourceV2
  			throw new IllegalArgumentException("Both data sources must have the same detail level. Expected ["+ DhSectionPos.getDetailLevel(this.pos)+"], received ["+ DhSectionPos.getDetailLevel(inputDataSource.pos)+"].");
  		}
  		
@@ -353,15 +361,16 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  	private boolean updateFromOneBelowDetailLevel(FullDataSourceV2 inputDataSource, int[] remappedIds)
  	{
  		if (DhSectionPos.getDetailLevel(inputDataSource.pos) + 1 != DhSectionPos.getDetailLevel(this.pos))
-@@ -593,6 +566,7 @@ public class FullDataSourceV2
+@@ -593,6 +565,8 @@ public class FullDataSourceV2
  		// merge the input's data points
  		// into this data source's
  		boolean dataChanged = false;
 +		MergeScratch scratch = new MergeScratch();
++		LongArrayList merged = new LongArrayList();
  		for (int x = 0; x < WIDTH; x += 2)
  		{
  			for (int z = 0; z < WIDTH; z += 2)
-@@ -602,62 +576,25 @@ public class FullDataSourceV2
+@@ -602,62 +576,26 @@ public class FullDataSourceV2
  				int recipientIndex = relativePosToIndex(recipientX, recipientZ);
  				
  				
@@ -385,7 +394,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 +				dataChanged |= this.columnGenerationSteps.set(recipientIndex, inputGenStep) != inputGenStep;
 +				dataChanged |= this.columnWorldCompressionMode.set(recipientIndex, compressionMode) != compressionMode;
 +
-+				LongArrayList merged = mergeInputTwoByTwoDataColumn(inputDataSource, x, z, scratch);
++				mergeInputTwoByTwoDataColumn(inputDataSource, x, z, scratch, merged);
 +				remapColumn(merged, remappedIds);
 +				if (RUN_DATA_ORDER_VALIDATION)
  				{
@@ -399,7 +408,8 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 +				if (current == null || !samePackedColumns(current, merged))
  				{
 -					// data is present, but the size is different
-+					this.dataPoints[recipientIndex] = merged;
++					// Keep one merge buffer. Install an exact-size copy only when the column changes.
++					this.dataPoints[recipientIndex] = new LongArrayList(merged.elements(), 0, merged.size());
  					dataChanged = true;
  				}
 -				
@@ -437,7 +447,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  				this.isEmpty = false;
  			}
  		}
-@@ -701,7 +638,45 @@ public class FullDataSourceV2
+@@ -701,16 +639,54 @@ public class FullDataSourceV2
  		}
  		return minWorldGenStepValue;
  	}
@@ -475,16 +485,18 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 +				boundaries.set(bottom + FullDataPointUtil.getHeight(value));
 +			}
 +		}
-+		result.ensureCapacity(boundaries.cardinality());
 +		for (int y = boundaries.nextSetBit(0); y >= 0; y = boundaries.nextSetBit(y + 1))
 +			result.add(y);
 +		return result;
 +	}
-+	private static LongArrayList mergeInputTwoByTwoDataColumn(FullDataSourceV2 inputDataSource, int x, int z, MergeScratch scratch)
++	private static void mergeInputTwoByTwoDataColumn(
++			FullDataSourceV2 inputDataSource, int x, int z, MergeScratch scratch, LongArrayList newColumnList)
  	{
- 		LongArrayList newColumnList = new LongArrayList();
+-		LongArrayList newColumnList = new LongArrayList();
++		newColumnList.clear();
  		
-@@ -710,7 +685,7 @@ public class FullDataSourceV2
+ 		
+ 		//=========================//
  		// get the 4 input columns //
  		//=========================//
  		
@@ -493,7 +505,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  		int colIndex = 0;
  		for (int inputX = x; inputX < x + 2; inputX++)
  		{
-@@ -731,45 +706,12 @@ public class FullDataSourceV2
+@@ -731,45 +707,15 @@ public class FullDataSourceV2
  		// find all y levels where changes happen //
  		//========================================//
  		
@@ -525,16 +537,16 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 -		}
 -		
 -		// can happen if the columns are empty
--		if (yTransitions.isEmpty())
--		{
++		IntArrayList yTransitions = collectYTransitions(inputColumns, scratch.boundaries, scratch.transitions);
+ 		if (yTransitions.isEmpty())
+ 		{
 -			return newColumnList;
--		}
++			return;
+ 		}
 -		
 -		// sort the transitions from bottom to top
 -		yTransitions.sort(null);
 -		
-+		IntArrayList yTransitions = collectYTransitions(inputColumns, scratch.boundaries, scratch.transitions);
-+		if (yTransitions.isEmpty()) return newColumnList;
 +
  		// create index trackers for each column, 
  		// starting with the top-most datapoint
@@ -543,7 +555,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  		for (int i = 0; i < 4; i++)
  		{
  			if (inputColumns[i] != null 
-@@ -795,14 +737,16 @@ public class FullDataSourceV2
+@@ -795,14 +741,16 @@ public class FullDataSourceV2
  		int currentMinY = yTransitions.getInt(0);
  		int accumulatedHeight = 0;
  		
@@ -566,7 +578,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  			int sliceHeight = sliceMaxY - sliceMinY;
  			
  			// Sample at the midpoint of this slice
-@@ -831,7 +775,7 @@ public class FullDataSourceV2
+@@ -831,7 +779,7 @@ public class FullDataSourceV2
  				// move the index down if we've passed the current datapoint
  				while (currentIndices[i] >= 0)
  				{
@@ -575,7 +587,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  					int inputMinY = FullDataPointUtil.getBottomY(datapoint);
  					int inputMaxY = inputMinY + FullDataPointUtil.getHeight(datapoint);
  					
-@@ -860,14 +804,15 @@ public class FullDataSourceV2
+@@ -860,14 +808,15 @@ public class FullDataSourceV2
  			
  			
  			// Determine merged values for this slice
@@ -594,9 +606,12 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  			
  			
  			// Check if we need to start a new datapoint
-@@ -930,21 +875,27 @@ public class FullDataSourceV2
+@@ -927,24 +876,28 @@ public class FullDataSourceV2
  		
- 		return newColumnList;
+ 		// confirm the array is in the correct order
+ 		ensureDataColumnOrder(newColumnList);
+-		
+-		return newColumnList;
  	}
 -	/**
 -	 * Only update the ID once it's been added to this data source.
@@ -632,7 +647,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  	{
  		if (RUN_UPDATE_DEV_VALIDATION)
  		{
-@@ -964,7 +915,7 @@ public class FullDataSourceV2
+@@ -964,7 +917,7 @@ public class FullDataSourceV2
  		for (int i = 0; i < 4; i++)
  		{
  			int value = sliceArray[i];
@@ -641,7 +656,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  			{
  				// always overwrite air to prevent holes in hollow structures
  				continue;
-@@ -1017,36 +968,27 @@ public class FullDataSourceV2
+@@ -1017,36 +970,27 @@ public class FullDataSourceV2
  	 * as a light value, which would have a much brighter value than
  	 * the underwater blocks, causing a bright spot.
  	 */
@@ -687,7 +702,7 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  	private static int determineAverageValueInColumnSlice(int[] sliceArray)
  	{
  		if (RUN_UPDATE_DEV_VALIDATION)
-@@ -1105,66 +1047,45 @@ public class FullDataSourceV2
+@@ -1105,66 +1049,45 @@ public class FullDataSourceV2
  				int inputIndex = relativePosToIndex(inputX, inputZ);
  				
  				
@@ -782,11 +797,14 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
  	/**
  	 * Should be run at the end of {@link FullDataSourceV2#updateFromDataSource}
  	 * so the {@link FullDataPointIdMap} will only contain ID's that are actively in use. <br><br>
-@@ -1176,57 +1097,58 @@ public class FullDataSourceV2
+@@ -1175,58 +1098,69 @@ public class FullDataSourceV2
+ 	 */
  	private void removeUnusedIdsAndRemap()
  	{
- 		Int2IntOpenHashMap newIdByOldId = new Int2IntOpenHashMap();
-+		newIdByOldId.defaultReturnValue(-1);
+-		Int2IntOpenHashMap newIdByOldId = new Int2IntOpenHashMap();
++		// Palette IDs are dense. Store the mapped ID plus one so zero marks a slot not yet visited.
++		int[] newIdByOldId = new int[this.mapping.size()];
++		boolean idsChanged = false;
  		FullDataPointIdMap newMap = DATA_MAP_FOR_REMAPPING_REF.get();
  		newMap.clear(this.pos);
 -		
@@ -794,22 +812,21 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 -		// find all the IDs that are currently in use
 -		for (int x = 0; x < WIDTH; x++)
 +
-+		// Insert each used palette entry once, in first-seen column order.
-+		// Resolve all old IDs before changing the data or replacing the palette.
++		// Resolve the incoming IDs before replacing the palette. The original first-seen order matters.
 +		for (LongArrayList column : this.dataPoints)
  		{
 -			for (int z = 0; z < WIDTH; z++)
 +			if (column == null)
- 			{
--				int index = relativePosToIndex(x, z);
--				LongArrayList dataColumn = this.dataPoints[index];
--				for (int i = 0; i < dataColumn.size(); i++)
++			{
 +				continue;
 +			}
 +
 +			long[] values = column.elements();
 +			for (int i = 0, size = column.size(); i < size; i++)
-+			{
+ 			{
+-				int index = relativePosToIndex(x, z);
+-				LongArrayList dataColumn = this.dataPoints[index];
+-				for (int i = 0; i < dataColumn.size(); i++)
 +				long value = values[i];
 +				if (value == FullDataPointUtil.EMPTY_DATA_POINT)
  				{
@@ -825,26 +842,37 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 +				}
 +
 +				int oldId = FullDataPointUtil.getId(value);
-+				if (newIdByOldId.get(oldId) == -1)
++				if (newIdByOldId[oldId] == 0)
 +				{
-+					newIdByOldId.put(oldId, this.mapping.copyEntryTo(oldId, newMap));
++					int newId = this.mapping.copyEntryTo(oldId, newMap);
++					newIdByOldId[oldId] = newId + 1;
++					idsChanged |= oldId != newId;
  				}
  			}
  		}
 -		
 -		
 -		// replace the old entries to remove any unneeded ones
-+
- 		this.mapping.clear(this.pos);
- 		this.mapping.addAll(newMap);
+-		this.mapping.clear(this.pos);
+-		this.mapping.addAll(newMap);
 -		
 -		
 -		// remap the data
 -		for (int x = 0; x < WIDTH; x++)
 +
-+		for (LongArrayList column : this.dataPoints)
++		if (idsChanged || newMap.size() != this.mapping.size())
  		{
 -			for (int z = 0; z < WIDTH; z++)
++			this.mapping.clear(this.pos);
++			this.mapping.addAll(newMap);
++		}
++		if (!idsChanged)
++		{
++			return;
++		}
++
++		for (LongArrayList column : this.dataPoints)
++		{
 +			if (column == null)
 +			{
 +				continue;
@@ -865,7 +893,8 @@ index b39c3d774a3cf4616a216a1e696ce4b67c568cd1..ec052bc5dbb67cb0b3d73b21dad47659
 -					int newId = newIdByOldId.get(oldId);
 -					long newDataPoint = FullDataPointUtil.setId(oldDataPoint, newId);
 -					dataColumn.set(i, newDataPoint);
-+					values[i] = FullDataPointUtil.setId(value, newIdByOldId.get(FullDataPointUtil.getId(value)));
++					int id = newIdByOldId[FullDataPointUtil.getId(value)] - 1;
++					values[i] = FullDataPointUtil.setId(value, id);
  				}
  			}
  		}
