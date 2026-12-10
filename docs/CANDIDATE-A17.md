@@ -26,3 +26,7 @@ An unchanged parent merge allocated 624,644 bytes on A16 and 4,066 bytes on A17.
 A separate 512-position SQLite fixture with 75% stored rows measured 52.7 µs per position for the two-query sequence and 43.3 µs for the single read, with identical checksums.
 
 All 101 local JUnit tests and four packaging tests passed. Regressions cover byte-stream growth and cursor behavior, parent column ownership, palette compaction, saved legacy metadata and generation selection with mixed ready and missing sections. In-game frame times and visible LOD fill on the target Ryzen await a comparable run.
+
+## Released JAR
+
+[Actions run #25](../../actions/runs/48443749942) passed all six jobs, including the clean baseline fingerprints, protected scheduling bytecode and cross-JAR native interoperability. The single [A17 JAR](../../releases/tag/3.4.1-A17-zen3-1360788) matched its published SHA-256. The two released JARs produced matching terrain and codec checksums on the same fixture. All three packaged native payloads were byte-identical to A16.
