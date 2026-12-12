@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.function.LongSupplier;
 
-/** Deterministic headless section operations. No Minecraft world, disk or GPU. */
+/** Deterministic headless section operations. Only the database case uses a file-backed repository. */
 public final class TerrainBenchmark {
     private static final long POS = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, 0, 0);
     private static final EDhApiDataCompressionMode CODEC = EDhApiDataCompressionMode.Z_STD_BLOCK;
@@ -32,6 +32,7 @@ public final class TerrainBenchmark {
             (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
     private static final int WARMUP = Integer.getInteger("warmup", 160);
     private static final int SAMPLES = Integer.getInteger("samples", 240);
+    private static final int TIMED_BLOCKS = Integer.getInteger("blocks", 0);
     private static volatile long sink;
 
     // Restore exactly the same test biome and block wrappers when loading the stored section.
@@ -117,7 +118,21 @@ public final class TerrainBenchmark {
     private static void measure(String name, Task task, LongSupplier checksum) throws Exception {
         if (!name.matches(System.getProperty("tasks", ".*"))) return;
         long sum = 0;
+        if (TIMED_BLOCKS > 0) awaitTurn("WARMUP", name);
         for (int i = 0; i < WARMUP; i++) sum += task.run(i);
+        for (int block = 0; block < Math.max(1, TIMED_BLOCKS); block++) {
+            if (TIMED_BLOCKS > 0) awaitTurn("BLOCK", name);
+            measureBlock(name, task, checksum, sum);
+        }
+    }
+
+    private static void awaitTurn(String phase, String name) throws java.io.IOException {
+        System.out.println(phase + "," + name);
+        System.out.flush();
+        if (System.in.read() != '1') throw new java.io.IOException("Missing benchmark coordinator");
+    }
+
+    private static void measureBlock(String name, Task task, LongSupplier checksum, long sum) throws Exception {
         long[] times = new long[SAMPLES];
         long before = THREAD.getCurrentThreadAllocatedBytes();
         for (int i = 0; i < SAMPLES; i++) {

@@ -1,4 +1,6 @@
-**[A20](docs/CANDIDATE-A20.md) is the new test build.** Compare it with the [A9 gameplay checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md). A20 uses [A18](docs/CANDIDATE-A18.md) as its base after the [reported A19 regression](docs/CANDIDATE-A19.md#owner-test--2026-12-10).
+**[Download A20](https://github.com/GraderGamer2/GraderGamer2-My-Distant-Horizon-Improvements-1.12.2-Specifically-For-My-Hardware/releases/tag/3.4.1-A20-zen3-6907ff9)** · [Benchmarks and compatibility checks](docs/CANDIDATE-A20.md) · [Run the tests](benchmarks/README.md)
+
+Compare A20 with the [A9 gameplay checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md). A20 uses [A18](docs/CANDIDATE-A18.md) as its base after the [reported A19 regression](docs/CANDIDATE-A19.md#owner-test--2026-12-10).
 
 # Distant Horizons 3.4.1 for Ryzen 7 7735HS
 
@@ -15,6 +17,7 @@ Install `DistantHorizons-3.4.1-1.12.2-forge.jar` from a successful [GitHub relea
 | [patches/manifest.json](patches/manifest.json) | Upstream blob hash for each patched Java source |
 | [reference/](reference/) | Owner JAR fingerprints, protected classes, and GCC 16.2.0 comparison data |
 | [scripts/](scripts/) and [tests/](tests/) | Exact source intake, native builds, packaging, regressions, and JNI interop |
+| [benchmarks/](benchmarks/) | Packaged JAR timing, temporary database tests and measurements by build |
 | [profiles/](profiles/) and [toolchain-experiments/](toolchain-experiments/) | Native compiler flags, the optional JVM profile, and the earlier GCC stage experiments |
 
 To review the working source with the fork's changes applied, run these commands from the fork checkout.

@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -63,13 +64,17 @@ def compile_benchmarks(work, jar, deps, source):
                     *sorted(work.glob("*.java"))], check=True)
 
 
-def launch(work, jar, deps, main, args, *extra):
-    command = [
+def java_command(work, jar, deps, main, args, *extra, options=()):
+    return [
         "taskset", "-c", str(args.cpu), "java", "--enable-native-access=ALL-UNNAMED",
         "-Xms1g", "-Xmx1g", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
-        f"-Dwarmup={args.warmup}", f"-Dsamples={args.samples}",
+        *options, f"-Dwarmup={args.warmup}", f"-Dsamples={args.samples}",
         "-cp", f"{work}:{jar}:{deps}", main, *extra,
     ]
+
+
+def launch(work, jar, deps, main, args, *extra):
+    command = java_command(work, jar, deps, main, args, *extra)
     run = subprocess.run(command, cwd=work, capture_output=True, text=True)
     if run.returncode:
         raise RuntimeError(run.stdout + run.stderr)
@@ -88,6 +93,63 @@ def orders(labels, count):
             yield labels[offset:] + labels[:offset]
 
 
+def wait_for(process, kind, name):
+    for line in process.stdout:
+        fields = line.rstrip().split(",")
+        if fields[0] == kind:
+            if fields[1] != name:
+                raise ValueError(f"Expected {name}, got {line}")
+            return fields[2:]
+        if fields[0] in ("WARMUP", "BLOCK", "RESULT"):
+            raise ValueError(f"Expected {kind} for {name}, got {line}")
+    raise RuntimeError(f"Benchmark exited before {kind} for {name}")
+
+
+def signal_turn(process):
+    process.stdin.write("1")
+    process.stdin.flush()
+
+
+def interleave(work, jars, deps, args, writer, sums):
+    """Alternate small blocks in warmed JVMs pinned to one CPU, with blocking compilation."""
+    options = ("-Xbatch", f"-Dblocks={args.blocks}")
+    labels = list(jars)
+    digests = {}
+    for run in range(1, args.rounds + 1):
+        with ExitStack() as stack:
+            processes = {}
+            for label, jar in jars.items():
+                command = java_command(work, jar, deps, "TerrainBenchmark", args, options=options)
+                proc = stack.enter_context(subprocess.Popen(command, cwd=work, text=True,
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+                stack.callback(proc.kill)
+                processes[label] = proc
+            for task in TASKS:
+                print(f"Round {run}, {task}", file=sys.stderr)
+                for proc in processes.values():
+                    wait_for(proc, "WARMUP", task)
+                for proc in processes.values():
+                    signal_turn(proc)
+                    wait_for(proc, "BLOCK", task)
+                for index in range(args.blocks):
+                    offset = index % len(labels)
+                    for label in labels[offset:] + labels[:offset]:
+                        proc = processes[label]
+                        signal_turn(proc)
+                        fields = wait_for(proc, "RESULT", task)
+                        if index + 1 < args.blocks:
+                            wait_for(proc, "BLOCK", task)
+                        if fields[-1] != digests.setdefault(task, fields[-1]):
+                            raise ValueError(f"{task} output differs on {label}")
+                        writer.writerow([run, index + 1, label, task, *fields, args.warmup,
+                                         args.samples, sums[label]])
+                    sys.stdout.flush()
+            for label, proc in processes.items():
+                tail = proc.stdout.read()
+                if proc.wait() or tail.strip():
+                    raise RuntimeError(f"Unexpected termination of {label} {tail}")
+
+
 def run_comparison(work, jars, args, writer):
     deps = dependencies(args.deps)
     compile_benchmarks(work, next(iter(jars.values())), deps, args.source)
@@ -101,6 +163,8 @@ def run_comparison(work, jars, args, writer):
                     raise ValueError(f"Storage verification failed for {name} to {other}")
                 print(f"Database verified from {name} to {other}", file=sys.stderr)
     sums = {label: hashlib.sha256(jar.read_bytes()).hexdigest() for label, jar in jars.items()}
+    if args.blocks:
+        return interleave(work, jars, deps, args, writer, sums)
     medians = {(label, task): [] for label in jars for task in TASKS}
     digests = {}
     for run, order in enumerate(orders(list(jars), args.rounds), 1):
@@ -133,9 +197,11 @@ def main():
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=120)
     parser.add_argument("--samples", type=int, default=180)
+    parser.add_argument("--blocks", type=int, default=0,
+                        help="alternate N timed blocks per task between warmed JVMs with -Xbatch")
     parser.add_argument("--interop", action="store_true", help="verify databases written by every build first")
     args = parser.parse_args()
-    if min(args.rounds, args.samples, args.warmup) < 1 or args.samples % 2 or args.warmup % 2:
+    if args.blocks < 0 or min(args.rounds, args.samples, args.warmup) < 1 or args.samples % 2 or args.warmup % 2:
         parser.error("use positive counts with even warmup and sample iterations")
     jars = {}
     for spec in args.jars:
@@ -144,7 +210,10 @@ def main():
             parser.error(f"Expected a unique alphanumeric LABEL=JAR, got {spec!r}")
         jars[label] = Path(path).resolve()
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(FIELDS)
+    if args.blocks:
+        writer.writerow(["run", "block", *FIELDS[1:8], *FIELDS[9:]])
+    else:
+        writer.writerow(FIELDS)
     with tempfile.TemporaryDirectory(prefix="dh-section-test-") as tmp:
         run_comparison(Path(tmp), jars, args, writer)
 
