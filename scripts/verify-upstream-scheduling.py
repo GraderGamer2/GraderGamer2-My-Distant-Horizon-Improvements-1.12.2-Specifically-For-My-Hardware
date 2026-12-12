@@ -24,11 +24,10 @@ def group(archive, prefix):
 report = {}
 with zipfile.ZipFile(locate(sys.argv[1])) as baseline, zipfile.ZipFile(locate(sys.argv[2])) as candidate:
     # Legacy integration is not a protected core scheduler. Permit only the
-    # three explicitly reviewed common classes (and their nested classes).
+    # two explicitly reviewed common classes (and their nested classes).
     allowed_common = {
         "com/seibel/distanthorizons/common/wrappers/worldGeneration/DhInternalServerGenerator",
         "com/seibel/distanthorizons/common/wrappers/minecraft/AbstractMinecraftSharedWrapper",
-        "com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper",
     }
     def common_unchanged(archive):
         return {n: hashlib.sha256(archive.read(n)).hexdigest()

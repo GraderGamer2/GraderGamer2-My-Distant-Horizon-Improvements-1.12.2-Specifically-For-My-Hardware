@@ -186,7 +186,7 @@ index ac17ea05caf46f91c7c2051d4cce79544cbccd96..6b9de2e8fdd45d1b53fced9a75507a18
  	
  	//endregion world gen
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java
-index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40ea85d5b8 100644
+index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..a8fce991a05d5bdf9cba5f6451e12586f6422789 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/FullDataSourceV2DTO.java
 @@ -111,22 +111,18 @@ public class FullDataSourceV2DTO
@@ -238,7 +238,31 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  	}
  	
  	/** Should only be used for subsequent decoding */
-@@ -339,9 +339,11 @@ public class FullDataSourceV2DTO
+@@ -233,14 +233,17 @@ public class FullDataSourceV2DTO
+ 		
+ 		// data //
+ 		
+-		// clear any old data so we can start fresh
+-		for (int i = 0; i < FullDataSourceV2.WIDTH * FullDataSourceV2.WIDTH; i++)
++		// A full decode sets the length of every column, including the four edges.
++		// Only partial reads need a placeholder outside the requested edge.
++		if (direction != null)
+ 		{
+-			@NotNull LongArrayList array = dataSource.dataPoints[i];
+-			array.clear();
+-			array.add(FullDataPointUtil.EMPTY_DATA_POINT);
++			for (LongArrayList column : dataSource.dataPoints)
++			{
++				column.clear();
++				column.add(FullDataPointUtil.EMPTY_DATA_POINT);
++			}
+ 		}
+-		
++
+ 		// adjacent data needs them for models
+ 		readBlobToGenerationSteps(this.compressedColumnGenStepByteArray, dataSource.columnGenerationSteps, compressionModeEnum);
+ 		convertOldGenerationSteps(dataSource.columnGenerationSteps, this.dataFormatVersion);
+@@ -339,9 +342,11 @@ public class FullDataSourceV2DTO
  				compressedOut.writeShort(columnLength);
  				
  				// write column data (will be skipped if no data was present)
@@ -252,7 +276,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  				}
  			}
  		}
-@@ -432,15 +434,16 @@ public class FullDataSourceV2DTO
+@@ -432,15 +437,16 @@ public class FullDataSourceV2DTO
  					
  					LongArrayList col = inputDataArray[index];
  					int size = col != null ? col.size() : 0;
@@ -271,7 +295,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  						
  						// all datapoints are contiguous, with no gaps
  						// so having both height and bottomY is redundant. We could store the prediction
-@@ -463,9 +466,10 @@ public class FullDataSourceV2DTO
+@@ -463,9 +469,10 @@ public class FullDataSourceV2DTO
  					
  					LongArrayList col = inputDataArray[index];
  					int size = (col != null) ? col.size() : 0;
@@ -283,7 +307,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  						VarintUtil.writeVarint(compressedOut, FullDataPointUtil.getHeight(data));
  					}
  				}
-@@ -481,9 +485,10 @@ public class FullDataSourceV2DTO
+@@ -481,9 +488,10 @@ public class FullDataSourceV2DTO
  					
  					LongArrayList col = inputDataArray[index];
  					int size = (col != null) ? col.size() : 0;
@@ -295,7 +319,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  						
  						int height = FullDataPointUtil.getHeight(data);
  						int bottomY = FullDataPointUtil.getBottomY(data);
-@@ -507,12 +512,11 @@ public class FullDataSourceV2DTO
+@@ -507,12 +515,11 @@ public class FullDataSourceV2DTO
  					
  					LongArrayList col = inputDataArray[index];
  					int size = (col != null) ? col.size() : 0;
@@ -311,7 +335,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  						if (packedLight != 0)
  						{
  							compressedOut.writeByte(packedLight);
-@@ -570,10 +574,11 @@ public class FullDataSourceV2DTO
+@@ -570,10 +577,11 @@ public class FullDataSourceV2DTO
  					int index = FullDataSourceV2.relativePosToIndex(x, z);
  					LongArrayList col = outputDataLongArray[index];
  					
@@ -325,7 +349,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  					}
  				}
  			}
-@@ -586,11 +591,12 @@ public class FullDataSourceV2DTO
+@@ -586,11 +594,12 @@ public class FullDataSourceV2DTO
  					int index = FullDataSourceV2.relativePosToIndex(x, z);
  					LongArrayList col = outputDataLongArray[index];
  					
@@ -341,7 +365,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  					}
  				}
  			}
-@@ -604,16 +610,17 @@ public class FullDataSourceV2DTO
+@@ -604,16 +613,17 @@ public class FullDataSourceV2DTO
  					int index = FullDataSourceV2.relativePosToIndex(x, z);
  					LongArrayList col = outputDataLongArray[index];
  					
@@ -362,7 +386,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  						previousBottomY = bottomY;
  					}
  				}
-@@ -627,9 +634,10 @@ public class FullDataSourceV2DTO
+@@ -627,22 +637,13 @@ public class FullDataSourceV2DTO
  					int index = FullDataSourceV2.relativePosToIndex(x, z);
  					LongArrayList col = outputDataLongArray[index];
  					
@@ -371,23 +395,27 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
 +					for (int i = 0, size = col.size(); i < size; i++)
  					{
 -						long data = col.getLong(i);
-+						long data = elements[i];
- 						boolean hasLight = FullDataPointUtil.getBlockLight(data) != 0;
- 						byte skyLight = 0;
- 						byte blockLight = 0;
-@@ -640,9 +648,9 @@ public class FullDataSourceV2DTO
- 							blockLight = (byte) (packedLight >> 4);
- 						}
- 						
+-						boolean hasLight = FullDataPointUtil.getBlockLight(data) != 0;
+-						byte skyLight = 0;
+-						byte blockLight = 0;
+-						if (hasLight)
+-						{
+-							byte packedLight = compressedIn.readByte();
+-							skyLight = (byte) (packedLight & 0xF);
+-							blockLight = (byte) (packedLight >> 4);
+-						}
+-						
 -						col.set(i, FullDataPointUtil.setSkyLight(
-+						elements[i] = FullDataPointUtil.setSkyLight(
- 								FullDataPointUtil.setBlockLight(data, blockLight),
+-								FullDataPointUtil.setBlockLight(data, blockLight),
 -								skyLight));
-+								skyLight);
++						long data = elements[i];
++						// The stored byte already has block light above sky light.
++						int packed = FullDataPointUtil.getBlockLight(data) != 0 ? compressedIn.readUnsignedByte() : 0;
++						elements[i] = FullDataPointUtil.setPackedLight(data, packed);
  					}
  				}
  			}
-@@ -676,10 +684,7 @@ public class FullDataSourceV2DTO
+@@ -676,10 +677,7 @@ public class FullDataSourceV2DTO
  	{
  		try (DhDataOutputStream compressedOut = DhDataOutputStream.create(compressionModeEnum, outputByteArray))
  		{
@@ -399,7 +427,7 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  		}
  	}
  	private static void readBlobToGenerationSteps(ByteArrayList inputCompressedDataByteArray, ByteArrayList outputByteArray, EDhApiDataCompressionMode compressionModeEnum) throws IOException, DataCorruptedException
-@@ -717,10 +722,7 @@ public class FullDataSourceV2DTO
+@@ -717,10 +715,7 @@ public class FullDataSourceV2DTO
  	{
  		try (DhDataOutputStream compressedOut = DhDataOutputStream.create(compressionModeEnum, outputByteArray))
  		{
@@ -412,37 +440,48 @@ index 88aa72a3e6644bcf2de722d2df00e2d0245e5c7c..c403a0fc29946345135273b5f42dad40
  	}
  	private static void readBlobToWorldCompressionMode(ByteArrayList inputCompressedDataByteArray, ByteArrayList outputByteArray, EDhApiDataCompressionMode compressionModeEnum) throws IOException, DataCorruptedException
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java
-index ccad5cc1710450b68df0d966d12977a82b7d8df3..b7e50bef52d81f56174566775edd38cea8277d7f 100644
+index ccad5cc1710450b68df0d966d12977a82b7d8df3..a73c1c74be09501631c3c88f7e1d1257f2efd608 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/dto/util/VarintUtil.java
-@@ -37,6 +37,10 @@ public class VarintUtil
- 			throw new IllegalArgumentException("varint given ["+value+"], varint only accepts positive values.");
- 		}
- 		
-+		if (value < 128) {
+@@ -31,6 +31,16 @@ public class VarintUtil
+ 	 *          created via {@link VarintUtil#zigzagEncode(int)}
+ 	 */
+ 	public static void writeVarint(DhDataOutputStream out, int value) throws IOException
++	{
++		if ((value & ~127) == 0)
++		{
 +			out.writeByte(value);
 +			return;
 +		}
- 		while (value >= 128)
++		writeMultiByte(out, value);
++	}
++
++	private static void writeMultiByte(DhDataOutputStream out, int value) throws IOException
+ 	{
+ 		if (value < 0)
  		{
- 			out.writeByte(value | 128);
-@@ -47,8 +51,10 @@ public class VarintUtil
+@@ -47,8 +57,14 @@ public class VarintUtil
  	
  	public static int readVarint(DhDataInputStream in) throws IOException
  	{
 -		int value = 0;
 -		int shift = 0;
 +		int first = in.readUnsignedByte();
-+		if (first < 128) return first;
++		return first < 128 ? first : readMultiByte(in, first);
++	}
++
++	private static int readMultiByte(DhDataInputStream in, int first) throws IOException
++	{
 +		int value = first & 127;
 +		int shift = 7;
  		byte b;
  		do
  		{
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
+index c02a472e986c55cc20fe967d9837c1bf7b43f0d3..769a171452f7d69e499684167bac976d49077015 100644
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/FullDataSourceV2Repo.java
-@@ -33,6 +33,7 @@
+@@ -33,6 +33,7 @@ import com.seibel.distanthorizons.core.util.BoolUtil;
  import com.seibel.distanthorizons.core.util.ListUtil;
  import com.seibel.distanthorizons.core.util.objects.dataStreams.DhDataInputStream;
  import it.unimi.dsi.fastutil.bytes.ByteArrayList;
@@ -450,7 +489,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  import it.unimi.dsi.fastutil.longs.LongArrayList;
  import org.jetbrains.annotations.Nullable;
  
-@@ -94,125 +95,71 @@
+@@ -94,125 +95,71 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  	
  	public FullDataSourceV2DTO convertResultSetToDto(ResultSet resultSet, boolean includeAdjacent) throws ClassCastException, IOException, SQLException
  	{
@@ -593,13 +632,13 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
 +			dto.applyToChildren = resultSet.getInt("ApplyToChildren") == 1;
 +			dto.regenerate = resultSet.getInt("Regenerate") == 1;
 +			return dto;
- 		}
--		return dto;
++		}
 +		catch (SQLException | RuntimeException | Error e)
 +		{
 +			dto.close();
 +			throw e;
-+		}
+ 		}
+-		return dto;
  	}
 -	
 +
@@ -623,7 +662,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  			"INSERT INTO " + this.getTableName() + " (\n" +
  			"   DetailLevel, PosX, PosZ, \n" +
  			"   MinY, DataChecksum, \n" +
-@@ -246,8 +193,11 @@
+@@ -246,8 +193,11 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			(dto.regenerate != null ? "   ,Regenerate = excluded.Regenerate \n" : "") +
  			
  			"   ,LastModifiedUnixDateTime = excluded.LastModifiedUnixDateTime \n"
@@ -637,31 +676,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  		
  		
  		PreparedStatement statement = this.createPreparedStatement(upsertSqlTemplate);
-@@ -268,15 +218,15 @@
- 		
- 		statement.setInt(i++, dto.dataChecksum);
- 		
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedDataByteArray.elements()), dto.compressedDataByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedColumnGenStepByteArray.elements()), dto.compressedColumnGenStepByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedWorldCompressionModeByteArray.elements()), dto.compressedWorldCompressionModeByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedMappingByteArray.elements()), dto.compressedMappingByteArray.size());
-+		statement.setBytes(i++, snapshotBlob(dto.compressedDataByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedColumnGenStepByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedWorldCompressionModeByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedMappingByteArray));
- 		// adjacent full data
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedNorthAdjDataByteArray.elements()), dto.compressedNorthAdjDataByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedSouthAdjDataByteArray.elements()), dto.compressedSouthAdjDataByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedEastAdjDataByteArray.elements()), dto.compressedEastAdjDataByteArray.size());
--		statement.setBinaryStream(i++, new ByteArrayInputStream(dto.compressedWestAdjDataByteArray.elements()), dto.compressedWestAdjDataByteArray.size());
-+		statement.setBytes(i++, snapshotBlob(dto.compressedNorthAdjDataByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedSouthAdjDataByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedEastAdjDataByteArray));
-+		statement.setBytes(i++, snapshotBlob(dto.compressedWestAdjDataByteArray));
- 		
- 		statement.setByte(i++, dto.dataFormatVersion);
- 		statement.setByte(i++, dto.compressionModeValue);
-@@ -492,10 +442,10 @@
+@@ -492,10 +442,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -675,7 +690,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -551,10 +501,10 @@
+@@ -551,10 +501,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -689,19 +704,19 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -574,72 +524,72 @@
+@@ -574,72 +524,72 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			"select ColumnGenerationStep, CompressionMode, DataFormatVersion " +
  			"from "+this.getTableName()+" " +
  			"WHERE DetailLevel = ? AND PosX = ? AND PosZ = ?";
 -	/** @return null if nothing exists for this position */
  	public void getColumnGenerationStepForPos(long pos, ByteArrayList outputByteArray)
- 	{
++	{
 +		this.readColumnGenerationSteps(pos, outputByteArray);
 +	}
 +
 +	/** Returns false when no row is present or the repository is closed. */
 +	public boolean readColumnGenerationSteps(long pos, ByteArrayList outputByteArray)
-+	{
+ 	{
  		try (PreparedStatement statement = this.createPreparedStatement(this.getColumnGenerationStepSql))
  		{
  			if (statement == null)
@@ -754,7 +769,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  					{
 -						putAllBytes(compressedIn, outputByteArray);
 +						copyBlob(blob, outputByteArray);
- 					}
++					}
 +					else
 +					{
 +						byte[] compressed = blob == null ? ByteArrays.EMPTY_ARRAY : blob;
@@ -763,7 +778,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
 +						{
 +							putAllBytes(stream, outputByteArray);
 +						}
-+					}
+ 					}
  					FullDataSourceV2DTO.convertOldGenerationSteps(outputByteArray, dataFormatVersion);
  				}
  				catch (IOException e)
@@ -793,7 +808,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  	/** 
  	 * Uses the same math as {@link DataSourceRetrievalTask#DataSourceRetrievalTask(long, byte)} 
  	 * to determine chunk counts.
-@@ -825,10 +775,10 @@
+@@ -825,10 +775,10 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  			{
  				while (result != null && result.next())
  				{
@@ -807,18 +822,12 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  					
  					long pos = DhSectionPos.encode(sectionDetailLevel, posX, posZ);
  					list.add(pos);
-@@ -916,6 +866,24 @@
+@@ -916,6 +866,18 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  	//================//
  	//region
  	
 +	// SQLite JDBC getBinaryStream() already calls getBytes() and wraps it.
 +	// Copy the materialized BLOB straight into the DTO's owned pooled list.
-+	/** Match the pinned driver's exact-length stream copy without a stream wrapper. */
-+	private static byte[] snapshotBlob(ByteArrayList bytes)
-+	{
-+		return java.util.Arrays.copyOf(bytes.elements(), bytes.size());
-+	}
-+
 +	private static ByteArrayList copyBlob(@Nullable byte[] bytes, @Nullable ByteArrayList existing)
 +	{
 +		ByteArrayList target = existing == null ? new ByteArrayList(bytes == null ? 0 : bytes.length) : existing;
@@ -832,7 +841,7 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
  	private static ByteArrayList putAllBytes(@Nullable InputStream inputStream, @Nullable ByteArrayList existingArrayList) throws IOException
  	{
  		if (existingArrayList == null)
-@@ -932,11 +900,20 @@
+@@ -932,11 +894,20 @@ public class FullDataSourceV2Repo extends AbstractDhRepo<Long, FullDataSourceV2D
  		{
  			if (inputStream != null)
  			{
@@ -1209,50 +1218,3 @@ index 2d00929f3dad9486a9769a545872bb6de5af4ee7..7d930ea05fa8c1cf4e1a007f8f1c80a6
  	}
  	
  }
-diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
---- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
-+++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/sql/repo/ChunkHashRepo.java
-@@ -113,13 +113,13 @@
- 		
- 		
- 		int i = 1;
--		statement.setObject(i++, dto.pos.getX());
--		statement.setObject(i++, dto.pos.getZ());
-+		statement.setInt(i++, dto.pos.getX());
-+		statement.setInt(i++, dto.pos.getZ());
- 		
--		statement.setObject(i++, dto.chunkHash);
-+		statement.setInt(i++, dto.chunkHash);
- 		
--		statement.setObject(i++, System.currentTimeMillis()); // last modified unix time
--		statement.setObject(i++, System.currentTimeMillis()); // created unix time
-+		statement.setLong(i++, System.currentTimeMillis()); // last modified unix time
-+		statement.setLong(i++, System.currentTimeMillis()); // created unix time
- 		
- 		return statement;
- 	}
-@@ -127,6 +127,7 @@
- 	/** Upserts all hashes as one batch in a single transaction, much faster than {@link #save} per chunk. */
- 	public void saveAll(Map<DhChunkPos, Integer> chunkHashByPos)
- 	{
-+		if (chunkHashByPos.isEmpty()) return;
- 		try (PreparedStatement statement = this.createPreparedStatement(this.upsertSqlTemplate))
- 		{
- 			if (statement == null)
-@@ -139,11 +140,11 @@
- 			for (Map.Entry<DhChunkPos, Integer> entry : chunkHashByPos.entrySet())
- 			{
- 				int i = 1;
--				statement.setObject(i++, entry.getKey().getX());
--				statement.setObject(i++, entry.getKey().getZ());
--				statement.setObject(i++, entry.getValue());
--				statement.setObject(i++, unixTime); // last modified unix time
--				statement.setObject(i++, unixTime); // created unix time
-+				statement.setInt(i++, entry.getKey().getX());
-+				statement.setInt(i++, entry.getKey().getZ());
-+				statement.setInt(i++, entry.getValue());
-+				statement.setLong(i++, unixTime); // last modified unix time
-+				statement.setLong(i++, unixTime); // created unix time
- 				statement.addBatch();
- 			}
- 			

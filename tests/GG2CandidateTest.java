@@ -4,7 +4,12 @@ import com.github.luben.zstd.Zstd;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDataCompressionMode;
 import com.seibel.distanthorizons.api.enums.config.EDhApiWorldCompressionMode;
 import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiWorldGenerationStep;
+import com.seibel.distanthorizons.core.dataObjects.fullData.FullDataPointIdMap;
 import com.seibel.distanthorizons.core.dataObjects.fullData.sources.FullDataSourceV2;
+import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.generation.DhLightingEngine;
+import com.seibel.distanthorizons.core.wrapperInterfaces.IWrapperFactory;
+import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.BufferMergeDirectionEnum;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.BufferQuad;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
@@ -1326,89 +1331,256 @@ public class GG2CandidateTest {
     }
 
     @Test
-    public void compactHeightMapsMatchLegacyScan() {
-        TestBlockStateWrapper[] types = {
-            new TestBlockStateWrapper("air") {
-                @Override public boolean isAir() { return true; }
-                @Override public boolean isSolid() { return false; }
-                @Override public int getOpacity() { return 0; }
-            },
-            new TestBlockStateWrapper("solid"),
-            new TestBlockStateWrapper("transparent-solid") {
-                @Override public int getOpacity() { return 0; }
-            },
-            new TestBlockStateWrapper("opaque-nonsolid") {
-                @Override public boolean isSolid() { return false; }
-            },
-            new TestBlockStateWrapper("transparent-nonsolid") {
-                @Override public boolean isSolid() { return false; }
-                @Override public int getOpacity() { return 0; }
-            }
-        };
-        Random random = new Random(1901);
-        int min = -64, max = 127;
-        for (int trial = 0; trial < 6; trial++) {
-            int[][][] grid = new int[16][16][max-min+1];
-            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                int cutoff = random.nextInt(max-min+1);
-                for (int i = 0; i < cutoff; i++)
-                    grid[x][z][i] = random.nextInt(types.length);
-                if ((x+z)%7 == 0) Arrays.fill(grid[x][z], 0);
-            }
-            int[] calls = {0};
-            com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper chunk =
-                (com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper)
-                    java.lang.reflect.Proxy.newProxyInstance(
-                        getClass().getClassLoader(),
-                        new Class<?>[] {com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper.class},
-                        (proxy, method, args) -> {
-                            switch (method.getName()) {
-                                case "getMinNonEmptyHeight": return min;
-                                case "getMaxNonEmptyHeight": return max;
-                                case "getBlockState":
-                                    calls[0]++;
-                                    return types[grid[(Integer)args[0]][(Integer)args[2]][(Integer)args[1]-min]];
-                                default: throw new AssertionError(method.getName());
-                            }
-                        });
-            int[] solid = new int[256], light = new int[256], nonAir = new int[256];
-            com.seibel.distanthorizons.core.util.LodUtil.fillChunkHeightMaps(chunk,solid,light,nonAir);
-            int oldCalls = 0;
-            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                int sy = min, ly = min, ny = min, y = max;
-                TestBlockStateWrapper block = types[grid[x][z][y-min]];
-                oldCalls++;
-                while (y > min && (sy == min || ly == min)) {
-                    if (ny == min && !block.isAir()) ny = y;
-                    if (sy == min && block.isSolid()) sy = y;
-                    if (ly == min && block.getOpacity() != 0) ly = y;
-                    block = types[grid[x][z][--y-min]];
-                    oldCalls++;
+    public void skyMatchesSequentialPropagationAcrossCavesAndWater() throws Exception {
+        long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, 0, 0);
+        Random random = new Random(20001);
+        int[] opacity = {0, 15, 2, 0, 1, 14};
+        int[] sunlight = {15, 0, 1, 2, 7, 14, 15, 15};
+        for (int trial = 0; trial < 32; trial++) {
+            try (FullDataSourceV2 actual = FullDataSourceV2.createEmpty(pos);
+                    FullDataSourceV2 expected = FullDataSourceV2.createEmpty(pos)) {
+                for (int id = 0; id < opacity.length; id++) {
+                    final int value = opacity[id];
+                    TestBlockStateWrapper state = new TestBlockStateWrapper("sky_" + id) {
+                        @Override public int getOpacity() { return value; }
+                    };
+                    actual.mapping.addIfNotPresentAndGetId(new TestBiomeWrapper("sky"), state);
+                    expected.mapping.addIfNotPresentAndGetId(new TestBiomeWrapper("sky"), state);
                 }
-                Assert.assertEquals(sy, solid[x*16+z]);
-                Assert.assertEquals(ly, light[x*16+z]);
-                Assert.assertEquals(ny, nonAir[x*16+z]);
+                for (int i = 0; i < actual.dataPoints.length; i++) {
+                    if (random.nextInt(10) == 0) continue;
+                    int top = 128;
+                    int count = 1 + random.nextInt(12);
+                    for (int j = 0; j < count; j++) {
+                        int id = random.nextInt(opacity.length);
+                        if (trial < 8) id = j < 2 ? 0 : 1;
+                        if (trial >= 8 && trial < 16) id = j == 0 || j == 3 ? 0 : 1;
+                        int height = 1 + random.nextInt(7);
+                        top -= height;
+                        long point = FullDataPointUtil.encode(id, height, top,
+                                (byte) random.nextInt(16), (byte) random.nextInt(16));
+                        actual.dataPoints[i].add(point);
+                        expected.dataPoints[i].add(point);
+                    }
+                    if (i % 109 == 0) {
+                        actual.dataPoints[i].add(0L);
+                        expected.dataPoints[i].add(0L);
+                    }
+                }
+                int max = sunlight[trial % sunlight.length];
+                referenceSky(expected, opacity, max);
+                DhLightingEngine.INSTANCE.bakeDataSourceSkyLight(actual, max);
+                for (int i = 0; i < actual.dataPoints.length; i++) {
+                    Assert.assertEquals("trial " + trial + ", column " + i,
+                            expected.dataPoints[i], actual.dataPoints[i]);
+                }
             }
-            Assert.assertEquals(oldCalls - 256, calls[0]);
+        }
+    }
+
+    // A18 order. Propagate after each vertical copy, even below roofs.
+    private static void referenceSky(FullDataSourceV2 source, int[] opacity, int max) {
+        BitSet air = new BitSet();
+        for (int i = 0; i < opacity.length; i++) air.set(i, opacity[i] == 0);
+        for (LongArrayList list : source.dataPoints)
+            for (int i = 0; i < list.size(); i++)
+                list.set(i, FullDataPointUtil.setSkyLight(list.getLong(i), 0));
+        for (int z = 0; z < 64; z++) {
+            for (int x = 0; x < 64; x++) {
+                LongArrayList list = source.getColumnAtRelPos(x, z);
+                for (int i = 0; i < list.size(); i++) {
+                    long point = list.getLong(i);
+                    if (!air.get(FullDataPointUtil.getId(point))) continue;
+                    int light = max;
+                    if (i != 0) {
+                        long above = list.getLong(i - 1);
+                        if (!air.get(FullDataPointUtil.getId(above))) continue;
+                        light = FullDataPointUtil.getSkyLight(above);
+                    }
+                    point = FullDataPointUtil.setSkyLight(point, light);
+                    list.set(i, point);
+                    DhLightingEngine.INSTANCE.recursivelyLightAdjacentDataPoints(source, air, x, z, point);
+                }
+            }
+        }
+        for (LongArrayList list : source.dataPoints) {
+            for (int i = 0; i < list.size(); i++) {
+                long point = list.getLong(i);
+                int light = max;
+                if (i != 0) {
+                    if (air.get(FullDataPointUtil.getId(point))) continue;
+                    long above = list.getLong(i - 1);
+                    int absorption = opacity[FullDataPointUtil.getId(above)] * FullDataPointUtil.getHeight(above);
+                    light = Math.max(0, FullDataPointUtil.getSkyLight(above) - absorption);
+                }
+                list.set(i, FullDataPointUtil.setSkyLight(point, light));
+            }
         }
     }
 
     @Test
-    public void writeBlobSnapshotPreservesLogicalLengthAndOwnership() throws Exception {
-        Method snapshot = FullDataSourceV2Repo.class.getDeclaredMethod("snapshotBlob", ByteArrayList.class);
-        snapshot.setAccessible(true);
-        for (int size : new int[] {0, 1, 127, 8192, 65536}) {
-            ByteArrayList bytes = new ByteArrayList(size+32);
-            byte[] expected = new byte[size];
-            new Random(size+19).nextBytes(expected);
-            bytes.addElements(0, expected);
-            Arrays.fill(bytes.elements(), size, bytes.elements().length, (byte) 99);
-            byte[] actual = (byte[]) snapshot.invoke(null,bytes);
-            Assert.assertArrayEquals(expected,actual);
-            if (size > 0) {
-                bytes.set(0, (byte)(bytes.getByte(0)^1));
-                Assert.assertArrayEquals(expected,actual);
+    public void fourWayVotePreservesFirstMatchAndAllAirTies() throws Exception {
+        FullDataPointIdMap mapping = new FullDataPointIdMap(0L);
+        for (int i = 0; i < 6; i++) {
+            final boolean air = i < 2;
+            mapping.addIfNotPresentAndGetId(new TestBiomeWrapper("vote"),
+                    new TestBlockStateWrapper("vote_" + i) {
+                        @Override public boolean isAir() { return air; }
+                    });
+        }
+        Class<?> type = Class.forName(FullDataSourceV2.class.getName() + "$MergeScratch");
+        Constructor<?> constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object scratch = constructor.newInstance();
+        Method vote = FullDataSourceV2.class.getDeclaredMethod("determineMostCommonValueInColumnSlice",
+                int[].class, FullDataPointIdMap.class, type);
+        vote.setAccessible(true);
+        for (int pattern = 0; pattern < 6 * 6 * 6 * 6; pattern++) {
+            int[] ids = {pattern % 6, pattern / 6 % 6, pattern / 36 % 6, pattern / 216};
+            int winner = ids[0], best = 0;
+            for (int id : ids) {
+                if (id < 2) continue;
+                int count = 0;
+                for (int other : ids) if (id == other) count++;
+                if (count > best) {
+                    winner = id;
+                    best = count;
+                }
             }
+            Assert.assertEquals(Arrays.toString(ids), winner, vote.invoke(null, ids, mapping, scratch));
+        }
+    }
+
+    @Test
+    public void decodedPaletteDetectsRealChangesAndPreservesPendingFlags() throws Exception {
+        long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, 0, 0);
+        IWrapperFactory factory = (IWrapperFactory) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {IWrapperFactory.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getDelayedSetupComplete": return true;
+                        case "deserializeBiomeWrapperOrGetDefault": return new TestBiomeWrapper((String) args[0]);
+                        case "deserializeBlockStateWrapperOrGetDefault": return new TestBlockStateWrapper((String) args[0]);
+                        default: throw new AssertionError(method);
+                    }
+                });
+        ILevelWrapper level = (ILevelWrapper) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {ILevelWrapper.class},
+                (proxy, method, args) -> { throw new AssertionError(method); });
+        SingletonInjector.INSTANCE.bind(IWrapperFactory.class, factory);
+        try (FullDataSourceV2 source = FullDataSourceV2.createEmpty(pos);
+                FullDataSourceV2 replacement = FullDataSourceV2.createEmpty(pos)) {
+            setTerrain(source, 0, 0, "stone", EDhApiWorldGenerationStep.LIGHT);
+            setTerrain(replacement, 0, 0, "dirt", EDhApiWorldGenerationStep.LIGHT);
+            try (FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateFromDataSource(
+                            source, EDhApiDataCompressionMode.Z_STD_BLOCK);
+                    FullDataSourceV2 loaded = dto.createDataSource(level, null)) {
+                Assert.assertFalse(loaded.updateFromDataSource(source));
+                Assert.assertEquals(1, loaded.mapping.size());
+                source.applyToParent = true;
+                Assert.assertTrue(loaded.updateFromDataSource(source));
+                Assert.assertEquals(Boolean.TRUE, loaded.applyToParent);
+                Assert.assertFalse(loaded.updateFromDataSource(source));
+                Assert.assertTrue(loaded.updateFromDataSource(replacement));
+                Assert.assertEquals("dirt", getTerrainName(loaded, 0, 0));
+            }
+            // Retain duplicate forward IDs. The reverse lookup follows addAll's last-ID rule.
+            source.mapping.addAll(sourceMappingCopy(source));
+            try (FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateFromDataSource(
+                            source, EDhApiDataCompressionMode.UNCOMPRESSED);
+                    FullDataSourceV2 loaded = dto.createDataSource(level, null)) {
+                Assert.assertEquals(2, loaded.mapping.size());
+                Assert.assertEquals(1, loaded.mapping.addIfNotPresentAndGetId(
+                        new TestBiomeWrapper("plains"), new TestBlockStateWrapper("stone")));
+                Assert.assertEquals(2, loaded.mapping.size());
+                loaded.mapping.clear(pos);
+                Assert.assertEquals(0, loaded.mapping.addIfNotPresentAndGetId(
+                        new TestBiomeWrapper("plains"), new TestBlockStateWrapper("stone")));
+            }
+        } finally {
+            SingletonInjector.INSTANCE.unbindAll(IWrapperFactory.class);
+        }
+    }
+
+    private static FullDataPointIdMap sourceMappingCopy(FullDataSourceV2 source) {
+        FullDataPointIdMap copy = new FullDataPointIdMap(source.getPos());
+        copy.addAll(source.mapping);
+        return copy;
+    }
+
+    @Test
+    public void fullAndEdgeDecodesPreserveEmptyColumnsAndAllLightBytes() throws Exception {
+        long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, -3, 1);
+        try (FullDataSourceV2 source = FullDataSourceV2.createEmpty(pos)) {
+            for (int i = 0; i < 256; i++) {
+                long point = FullDataPointUtil.encode(42, 8, 24, (byte) (i >>> 4), (byte) (i & 15));
+                Assert.assertEquals(point, FullDataPointUtil.setPackedLight(
+                        FullDataPointUtil.encode(42, 8, 24, (byte) 15, (byte) 15), i));
+                source.getColumnAtRelPos(i % 64, i / 64).add(point);
+            }
+            for (EDhApiDataCompressionMode codec : new EDhApiDataCompressionMode[] {
+                    EDhApiDataCompressionMode.UNCOMPRESSED, EDhApiDataCompressionMode.Z_STD_BLOCK,
+                    EDhApiDataCompressionMode.LZ4}) {
+                try (FullDataSourceV2DTO dto = FullDataSourceV2DTO.CreateFromDataSource(source, codec);
+                        FullDataSourceV2 full = dto.createUnitTestDataSource()) {
+                    Assert.assertArrayEquals(source.dataPoints, full.dataPoints);
+                    dto.compressedDataByteArray.clear();
+                    dto.compressedDataByteArray.addAll(dto.compressedNorthAdjDataByteArray);
+                    try (FullDataSourceV2 edge = dto.createUnitTestDataSource(
+                            com.seibel.distanthorizons.core.enums.EDhDirection.NORTH)) {
+                        for (int x = 0; x < 64; x++) {
+                            Assert.assertEquals(source.getColumnAtRelPos(x, 0), edge.getColumnAtRelPos(x, 0));
+                            Assert.assertEquals(new LongArrayList(new long[] {0}), edge.getColumnAtRelPos(x, 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void parentReusesOnlyItsOwnColumns() throws Exception {
+        long childPos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, 0, 0);
+        long parentPos = DhSectionPos.getParentPos(childPos);
+        try (FullDataSourceV2 parent = FullDataSourceV2.createEmpty(parentPos);
+                FullDataSourceV2 child = FullDataSourceV2.createEmpty(childPos)) {
+            TestBiomeWrapper biome = new TestBiomeWrapper("plains");
+            int id = child.mapping.addIfNotPresentAndGetId(biome, new TestBlockStateWrapper("stone"));
+            for (int i = 0; i < 4; i++) {
+                LongArrayList column = child.getColumnAtRelPos(i / 2, i % 2);
+                column.add(FullDataPointUtil.encode(id, 5, 0, (byte) 3, (byte) 7));
+            }
+            LongArrayList owned = parent.getColumnAtRelPos(0, 0);
+            Assert.assertTrue(parent.updateFromDataSource(child));
+            Assert.assertSame(owned, parent.getColumnAtRelPos(0, 0));
+            Assert.assertEquals(1, owned.size());
+            long original = owned.getLong(0);
+            // Deliberately share this list with another child coordinate, then change the parent.
+            child.setSingleColumn(owned, 3, 3, EDhApiWorldGenerationStep.LIGHT,
+                    EDhApiWorldCompressionMode.VISUALLY_EQUAL);
+            for (int i = 0; i < 4; i++) {
+                child.getColumnAtRelPos(i / 2, i % 2).set(0, FullDataPointUtil.setHeight(original, 7));
+            }
+            Assert.assertTrue(parent.updateFromDataSource(child));
+            Assert.assertNotSame(owned, parent.getColumnAtRelPos(0, 0));
+            Assert.assertEquals(7, FullDataPointUtil.getHeight(parent.getColumnAtRelPos(0, 0).getLong(0)));
+            Assert.assertEquals(original, child.getColumnAtRelPos(3, 3).getLong(0));
+        }
+    }
+
+    @Test
+    public void paletteHashMatchesTheOriginalRecurrence() {
+        long pos = DhSectionPos.encode(DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL, -5, 3);
+        FullDataPointIdMap palette = new FullDataPointIdMap(pos);
+        ArrayList<com.seibel.distanthorizons.core.dataObjects.BlockBiomeWrapperPair> entries = new ArrayList<>();
+        TestBiomeWrapper biome = new TestBiomeWrapper("plains");
+        for (int i = 0; i < 140; i++) {
+            TestBlockStateWrapper state = new TestBlockStateWrapper("hash_" + i);
+            entries.add(com.seibel.distanthorizons.core.dataObjects.BlockBiomeWrapperPair.get(state, biome));
+            palette.addIfNotPresentAndGetId(biome, state);
+            int expected = DhSectionPos.hashCode(pos);
+            for (int j = 0; j < entries.size(); j++) expected = 31 * expected + entries.hashCode();
+            Assert.assertEquals(expected, palette.hashCode());
         }
     }
 }

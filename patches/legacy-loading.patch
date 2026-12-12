@@ -63,7 +63,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  			for (int i = 0; i < getChunkFutureList.size(); i++)
  			{
  				CompletableFuture<ChunkWrapper> getChunkFuture = getChunkFutureList.get(i);
-@@ -390,27 +412,26 @@
+@@ -390,17 +412,23 @@
  			}
  			#endif
  			
@@ -89,38 +89,9 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  			}
 +			#endif
  
--			// wait for all release futures to finish to prevent an issue where DH queues
--			// tickets faster than MC can clear them out
--			for (int i = 0; i < releaseFutures.size(); i++)
--			{
--				CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
--				this.joinServerCleanupFuture(releaseFuture);
--			}
--			
--			// tick after all unloads are queued so MC actually frees the chunks
-+			// The FIFO essential queue orders the drain behind this event's releases.
-+			// Submit it now rather than requiring another worker-to-server wakeup.
- 			#if MC_VER <= MC_1_12_2
- 			CompletableFuture<Void> tickFuture = ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
- 			{
-@@ -446,6 +467,16 @@
- 
- 				return null;
- 			});
-+			#endif
-+
-+			// wait for all release futures to finish to prevent an issue where DH queues
-+			// tickets faster than MC can clear them out
-+			for (int i = 0; i < releaseFutures.size(); i++)
-+			{
-+				CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
-+				this.joinServerCleanupFuture(releaseFuture);
-+			}
-+			#if MC_VER <= MC_1_12_2
- 			this.joinServerCleanupFuture(tickFuture);
- 			#endif
- 		}
-@@ -523,7 +554,11 @@
+ 			// wait for all release futures to finish to prevent an issue where DH queues
+ 			// tickets faster than MC can clear them out
+@@ -523,7 +551,11 @@
  		}, MS_TO_IGNORE_CHUNK_AFTER_COMPLETION);
  	}
  
@@ -132,7 +103,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  	{
  		#if MC_VER <= MC_1_12_2
  		{
-@@ -541,8 +576,7 @@
+@@ -541,8 +573,7 @@
  				// releases are still processed after closing, so chunks acquired before that are freed normally
  				if (this.closed || !this.isLevelLoaded())
  				{
@@ -142,7 +113,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  					return null;
  				}
  				
-@@ -558,7 +592,11 @@
+@@ -558,7 +589,11 @@
  						int neighborPosX = chunkPos.x + dx;
  						int neighborPosZ = chunkPos.z + dz;
  						
@@ -155,7 +126,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  						{
  							// another generation event already has this chunk loaded
  							continue;
-@@ -566,7 +604,7 @@
+@@ -566,7 +601,7 @@
  						
  						if (this.updateManager != null)
  						{
@@ -164,7 +135,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  						}
  
  						#if MC_VER <= MC_1_7_10
-@@ -656,7 +694,7 @@
+@@ -656,7 +691,7 @@
  	 * See: https://github.com/pop4959/Chunky/pull/383
  	 */
  	#if MC_VER <= MC_1_12_2
@@ -173,7 +144,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  	#else
  	private CompletableFuture<Void> releaseChunkFromServerAsync(ServerLevel level, ChunkPos chunkPos)
  	#endif
-@@ -664,24 +702,27 @@
+@@ -664,24 +699,27 @@
  		#if MC_VER <= MC_1_12_2
  		return ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
  		{
@@ -208,7 +179,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  	
  						if (!this.releaseChunkRef(neighborDhPos))
  						{
-@@ -689,6 +730,8 @@
+@@ -689,6 +727,8 @@
  							continue;
  						}
  	
@@ -217,7 +188,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/wor
  						// in both cases the chunk is only queued for unload here, it's actually
  						// freed by the drain once the whole generation event is done
  						#if MC_VER <= MC_1_7_10
-@@ -712,7 +755,15 @@
+@@ -712,7 +752,15 @@
  						}
  						#endif
  	
@@ -269,15 +240,7 @@ diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/min
 diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
 --- a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
 +++ b/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/util/LodUtil.java
-@@ -21,6 +21,7 @@
- 
- import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
- import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
-+import com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper;
- import com.seibel.distanthorizons.core.logging.DhLogger;
- import com.seibel.distanthorizons.coreapi.util.ColorUtil;
- 
-@@ -144,6 +145,49 @@
+@@ -144,6 +144,24 @@
  		return true;
  	}
  	
@@ -299,164 +262,6 @@ diff --git a/coreSubProjects/core/src/main/java/com/seibel/distanthorizons/core/
 +				&& slow <= nanoTicks.length - 1 - p99Index;
 +	}
 +
-+	/** Fill caller-owned maps in the original x-major order, preserving sentinels. */
-+	public static void fillChunkHeightMaps(IChunkWrapper chunk, int[] solid, int[] lightBlocking, int[] nonAir)
-+	{
-+		int min = chunk.getMinNonEmptyHeight();
-+		int max = chunk.getMaxNonEmptyHeight();
-+		for (int x = 0; x < CHUNK_WIDTH; x++)
-+		{
-+			for (int z = 0; z < CHUNK_WIDTH; z++)
-+			{
-+				int solidY = min, lightY = min, nonAirY = min;
-+				for (int y = max; y > min && (solidY == min || lightY == min); y--)
-+				{
-+					IBlockStateWrapper block = chunk.getBlockState(x, y, z);
-+					if (nonAirY == min && !block.isAir()) nonAirY = y;
-+					if (solidY == min && block.isSolid()) solidY = y;
-+					if (lightY == min && block.getOpacity() != BLOCK_FULLY_TRANSPARENT) lightY = y;
-+				}
-+				int index = x * CHUNK_WIDTH + z;
-+				solid[index] = solidY;
-+				lightBlocking[index] = lightY;
-+				nonAir[index] = nonAirY;
-+			}
-+		}
-+	}
-+
  	public static class AssertFailureException extends RuntimeException
  	{
  		public AssertFailureException(String message)
-diff --git a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper.java b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper.java
---- a/common/src/main/java/com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper.java
-+++ b/common/src/main/java/com/seibel/distanthorizons/common/wrappers/chunk/ChunkWrapper.java
-@@ -136,11 +136,11 @@
- 	private int maxNonEmptyHeight = Integer.MAX_VALUE;
- 	
- 	/** will be null if we are using MC heightmaps */
--	private int[][] solidHeightMap = null;
-+	private int[] solidHeightMap = null;
- 	/** will be null if we are using MC heightmaps */
--	private int[][] lightBlockingHeightMap = null;
-+	private int[] lightBlockingHeightMap = null;
- 	/** will be null if we are using MC heightmaps */
--	private int[][] nonAirHeightMap = null;
-+	private int[] nonAirHeightMap = null;
- 	
- 	#if MC_VER <= MC_1_7_10
- 	private final BiomeGenBase[] biomeList;
-@@ -409,64 +409,11 @@
- 		
- 		
- 		
--		this.solidHeightMap = new int[LodUtil.CHUNK_WIDTH][LodUtil.CHUNK_WIDTH];
--		this.lightBlockingHeightMap = new int[LodUtil.CHUNK_WIDTH][LodUtil.CHUNK_WIDTH];
--		this.nonAirHeightMap = new int[LodUtil.CHUNK_WIDTH][LodUtil.CHUNK_WIDTH];
--		
--		for (int x = 0; x < LodUtil.CHUNK_WIDTH; x++)
--		{
--			for (int z = 0; z < LodUtil.CHUNK_WIDTH; z++)
--			{
--				int minInclusiveBuildHeight = this.getMinNonEmptyHeight();
--				// if no blocks are found the height map will be at the bottom of the world
--				int solidHeight = minInclusiveBuildHeight;
--				int lightBlockingHeight = minInclusiveBuildHeight;
--				int nonAirHeight = minInclusiveBuildHeight;
--				
--				
--				int y = this.getMaxNonEmptyHeight(); //this.getExclusiveMaxBuildHeight();
--				IBlockStateWrapper block = this.getBlockState(x, y, z);
--				while (// go down until we reach the minimum build height
--						y > minInclusiveBuildHeight
--						// keep going until we find both height map values
--						&& 
--						(
--							solidHeight == minInclusiveBuildHeight 
--							|| lightBlockingHeight == minInclusiveBuildHeight
--						)
--					)
--				{
--					// is this block anything but air?
--					if (nonAirHeight == minInclusiveBuildHeight
--						&& !block.isAir())
--					{
--						nonAirHeight = y;
--					}
--					
--					// is this block solid?
--					if (solidHeight == minInclusiveBuildHeight
--						&& block.isSolid())
--					{
--						solidHeight = y;
--					}
--					
--					// is this block light blocking?
--					if (lightBlockingHeight == minInclusiveBuildHeight
--						&& block.getOpacity() != LodUtil.BLOCK_FULLY_TRANSPARENT)
--					{
--						lightBlockingHeight = y;
--					}
--					
--					// get the next block down
--					y--;
--					block = this.getBlockState(x, y, z);
--				}
--				
--				this.solidHeightMap[x][z] = solidHeight;
--				this.lightBlockingHeightMap[x][z] = lightBlockingHeight;
--				this.nonAirHeightMap[x][z] = nonAirHeight;
--			}
--		}
-+		int size = LodUtil.CHUNK_WIDTH * LodUtil.CHUNK_WIDTH;
-+		this.solidHeightMap = new int[size];
-+		this.lightBlockingHeightMap = new int[size];
-+		this.nonAirHeightMap = new int[size];
-+		LodUtil.fillChunkHeightMaps(this, this.solidHeightMap, this.lightBlockingHeightMap, this.nonAirHeightMap);
- 	}
- 	
- 	@Override
-@@ -487,7 +434,7 @@
- 		}
- 		else
- 		{
--			return this.solidHeightMap[xRel][zRel];
-+			return this.solidHeightMap[xRel * LodUtil.CHUNK_WIDTH + zRel];
- 		}
- 	}
- 	
-@@ -506,7 +453,7 @@
- 		}
- 		else
- 		{
--			return this.lightBlockingHeightMap[xRel][zRel];
-+			return this.lightBlockingHeightMap[xRel * LodUtil.CHUNK_WIDTH + zRel];
- 		}
- 	}
- 	
-@@ -522,7 +469,7 @@
- 		}
- 		else
- 		{
--			return this.nonAirHeightMap[xRel][zRel];
-+			return this.nonAirHeightMap[xRel * LodUtil.CHUNK_WIDTH + zRel];
- 		}
- 	}
- 	
-@@ -825,6 +772,8 @@
- 			
- 			// 1.12.2 and older doesn't store light blocks, so we have to bruteforce it
- 			#if MC_VER <= MC_1_12_2
-+			int originX = this.chunkPos.getMinBlockX();
-+			int originZ = this.chunkPos.getMinBlockZ();
- 			for (ExtendedBlockStorage section : this.chunk.getBlockStorageArray())
- 			{
- 				if (section == null || section.isEmpty())
-@@ -847,7 +796,7 @@
- 							#endif
- 							if (lightValue > 0)
- 							{
--								this.blockLightPosList.add(new DhBlockPos(this.chunkPos.getMinBlockX() + x, baseY + y, this.chunkPos.getMinBlockZ() + z));
-+								this.blockLightPosList.add(new DhBlockPos(originX + x, baseY + y, originZ + z));
- 							}
- 						}
- 					}

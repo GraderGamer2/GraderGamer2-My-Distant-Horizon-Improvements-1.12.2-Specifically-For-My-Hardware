@@ -1,4 +1,4 @@
-**Recommended gameplay build: [A18](https://github.com/GraderGamer2/GraderGamer2-My-Distant-Horizon-Improvements-1.12.2-Specifically-For-My-Hardware/releases/tag/3.4.1-A18-zen3-4437cc5). A19 is not recommended following the owner's slower-loading report; see [regression notes](docs/CANDIDATE-A19.md#owner-test--2026-12-10).**
+**[A20](docs/CANDIDATE-A20.md) is the new test build.** Compare it with the [A9 gameplay checkpoint](docs/A9-GAMEPLAY-CHECKPOINT.md). A20 uses [A18](docs/CANDIDATE-A18.md) as its base after the [reported A19 regression](docs/CANDIDATE-A19.md#owner-test--2026-12-10).
 
 # Distant Horizons 3.4.1 for Ryzen 7 7735HS
 
@@ -28,9 +28,10 @@ Edit the applied source in that worktree. Refresh the affected patch with `git -
 
 ## Validation and history
 
-CI fetches the exact upstream revisions, compares the unmodified Forge build with the owner JAR, then builds the patched candidate. It checks the protected scheduling bytecode, runs Java and packaging regressions, and verifies JNI exports and SQLite/Zstd interop before publishing. A19 retains A18's pinned GCC 16.2.0 stage 3 toolchain for Zstd and exact owner-fingerprint upstream SQLite binary.
+CI fetches the exact upstream revisions, compares the unmodified Forge build with the owner JAR, then builds the patched candidate. It checks the protected scheduling bytecode, runs Java and packaging regressions, and verifies JNI exports and SQLite/Zstd interop before publishing. A20 retains A18's pinned GCC 16.2.0 stage 3 toolchain for Zstd and exact owner-fingerprint upstream SQLite binary.
 
 - [Development rules](AGENTS.md), [baseline provenance](docs/BASELINE.md) and [test protocol](docs/PERFORMANCE.md).
+- [A20 skylight, palette reloads, parent merges and benchmarks](docs/CANDIDATE-A20.md).
 - [A19 sustained loading and import latency](docs/CANDIDATE-A19.md).
 - [A18 loading-latency candidate](docs/CANDIDATE-A18.md).
 - [A17 sustained LOD processing and verification](docs/CANDIDATE-A17.md).
