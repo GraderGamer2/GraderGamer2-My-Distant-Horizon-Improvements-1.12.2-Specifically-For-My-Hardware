@@ -324,3 +324,4 @@ jobs:
             gh release upload "$tag" zen3/* --clobber
           else
             gh release create "$tag" zen3/* --target "$GITHUB_SHA" --prerelease --title "3.4.1 A20 Linux Zen 3 English-only" --notes "A20 starts from A18. Batch open-sky lighting, restore palette lookups on first edit, reuse owned parent columns and streamline terrain decoding. Retains protected scheduling, original SQLite and the validated Zen 3 Zstd build. A9 remains the gameplay control. Headless results and test protocol are in docs/CANDIDATE-A20.md. Target gameplay awaits verification."
+          fi
